@@ -1,21 +1,25 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { APPLICANTS, findApplicant } from "@/components/applicants/data";
+"use client";
+
+import { use } from "react";
+import { ApplicationLoader } from "@/components/loaders";
 import { ApplicationDecision } from "@/components/applicants/application-decision";
+import { toApplicant } from "@/features/jobs/adapters";
 
 type PageProps = { params: Promise<{ id: string }> };
 
-export const metadata: Metadata = { title: "Application decision | Amdari Recruitment" };
+/** Reject an application; posts to /hr/manage/applications/{id}/decision. */
+export default function Page({ params }: PageProps) {
+  const { id } = use(params);
 
-export function generateStaticParams() {
-  return APPLICANTS.map((applicant) => ({ id: applicant.id }));
-}
-
-export default async function Page({ params }: PageProps) {
-  const { id } = await params;
-  const applicant = findApplicant(id);
-
-  if (!applicant) notFound();
-
-  return <ApplicationDecision applicant={applicant} />;
+  return (
+    <ApplicationLoader id={id}>
+      {(application, reload) => (
+        <ApplicationDecision
+          applicant={toApplicant(application)}
+          application={application}
+          onDecided={reload}
+        />
+      )}
+    </ApplicationLoader>
+  );
 }

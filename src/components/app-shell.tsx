@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AppSidebar } from "@/components/app-sidebar";
 import { TopBar } from "@/components/top-bar";
-import { useAuth } from "@/features/auth/auth-context";
+import { currentAuthStatus, useAuth } from "@/features/auth/auth-context";
 
 /**
  * Lets the dashboard be opened without signing in, until HR accounts exist on
@@ -40,6 +40,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!locked) return;
+    // The store may have signed us in since this render was scheduled.
+    if (currentAuthStatus() === "authenticated") return;
+
     const next = encodeURIComponent(pathname);
     router.replace(`/auth/sign-in?redirect=${next}`);
   }, [locked, pathname, router]);

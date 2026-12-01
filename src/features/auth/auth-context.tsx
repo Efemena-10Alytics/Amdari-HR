@@ -85,6 +85,18 @@ function setSession(session: StoredSession | null, status: AuthStatus) {
   setState({ session, status });
 }
 
+/**
+ * The status as the store holds it right now, bypassing React's render cycle.
+ *
+ * Signing in updates the store and navigates in the same tick, so a component
+ * can still be rendering the previous value when its effect runs. A guard that
+ * acted on that stale value would bounce a freshly signed-in user back to the
+ * sign-in page.
+ */
+export function currentAuthStatus(): AuthStatus {
+  return getSnapshot().status;
+}
+
 type AuthValue = {
   user: HrUser | null;
   token: string | null;

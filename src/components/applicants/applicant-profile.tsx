@@ -15,6 +15,7 @@ import {
   SKILLS,
   type Applicant,
 } from "./data";
+import type { HrApplication } from "@/features/jobs/types";
 import { StageModal } from "./stage-modal";
 import { Avatar, StagePill } from "./ui";
 
@@ -135,7 +136,15 @@ function EvaluationCard() {
   );
 }
 
-export function ApplicantProfile({ applicant }: { applicant: Applicant }) {
+export function ApplicantProfile({
+  applicant,
+  application,
+  onChanged,
+}: {
+  applicant: Applicant;
+  application: HrApplication;
+  onChanged: () => void;
+}) {
   const [tab, setTab] = useState<Tab>(PROFILE_TABS[0]);
   const [movingStage, setMovingStage] = useState(false);
 
@@ -273,8 +282,10 @@ export function ApplicantProfile({ applicant }: { applicant: Applicant }) {
 
       <StageModal
         applicant={applicant}
+        applicationId={application.id}
         open={movingStage}
         onClose={() => setMovingStage(false)}
+        onSaved={onChanged}
       />
     </div>
   );

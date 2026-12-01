@@ -1,18 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowLeft, Check } from "lucide-react";
+import { errorMessage, fieldErrors } from "@/lib/api";
+import { useAuth } from "@/features/auth/auth-context";
+import { createJob, listStaff } from "@/features/jobs/hr-jobs-api";
+import { useApiResource } from "@/features/use-api-resource";
+import type { JobPayload, JobStatus } from "@/features/jobs/types";
 import {
   CheckBox,
-  EditorToolbar,
+  DateInput,
   Field,
   RadioCards,
   SelectInput,
   TextInput,
   Toggle,
 } from "./fields";
+import { RichTextEditor } from "@/components/ui/editor";
 import { JobPreview } from "./job-preview";
+import { useToast } from "@/components/ui/toast";
 
 export type JobDraft = {
   title: string;
@@ -48,8 +56,6 @@ const EXPERIENCE_LEVELS = ["Junior level", "Mid level", "Senior level", "Lead"];
 const WORK_DAYS = ["Mon - Fri", "Mon - Sat", "Flexible"];
 const WORKPLACE_TYPES = ["Remote", "On-site", "Hybrid"];
 const CURRENCIES = ["NGN (₦)", "USD ($)", "GBP (£)", "CAD (C$)"];
-const DEADLINES = ["30 November, 2026", "31 December, 2026", "31 January, 2027"];
-const HIRING_MANAGERS = ["Zainab Akinfenwa", "Deborah Okafor", "Emem Udo"];
 
 const EMPTY_DRAFT: JobDraft = {
   title: "",
@@ -73,6 +79,48 @@ const EMPTY_DRAFT: JobDraft = {
   wantsCoverLetter: false,
 };
 
+/** "NGN (₦)" -> "NGN"; the API keeps the code, not the symbol. */
+function currencyCode(label: string): string | null {
+  const code = label.trim().split(" ")[0];
+  return code || null;
+}
+
+function toNumber(value: string): number | null {
+  const cleaned = value.replace(/[^0-9.]/g, "");
+  if (!cleaned) return null;
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function toPayload(
+  draft: JobDraft,
+  status: JobStatus,
+  hiringManagerId: number | null,
+): JobPayload {
+  return {
+    title: draft.title.trim(),
+    department: draft.department,
+    employment_type: draft.employmentType || null,
+    experience_level: draft.experience || null,
+    workplace: draft.workplace || null,
+    location: draft.location.trim() || null,
+    openings: toNumber(draft.openings) ?? 1,
+    work_days: draft.workDays || null,
+    work_time: draft.workTime.trim() || null,
+    salary_min: toNumber(draft.minSalary),
+    salary_max: toNumber(draft.maxSalary),
+    salary_currency: draft.currency ? currencyCode(draft.currency) : null,
+    show_salary: draft.showSalary,
+    about_role: draft.about.trim() || null,
+    deadline: draft.deadline || null,
+    status,
+    require_cv: draft.wantsResume,
+    require_portfolio_link: draft.wantsPortfolio,
+    ask_cover_letter: draft.wantsCoverLetter,
+    hiring_manager_id: hiringManagerId,
+  };
+}
+
 function ReadyRow({ label, done }: { label: string; done: boolean }) {
   return (
     <li className="flex items-center gap-2.5">
@@ -90,7 +138,58 @@ function ReadyRow({ label, done }: { label: string; done: boolean }) {
 }
 
 export function CreateJobForm() {
+  const router = useRouter();
+  const { token } = useAuth();
+  const toast = useToast();
   const [draft, setDraft] = useState<JobDraft>(EMPTY_DRAFT);
+  const [pending, setPending] = useState<JobStatus | null>(null);
+
+  const loadStaff = useCallback(() => {
+    if (!token) return Promise.reject(new Error("Not signed in"));
+    return listStaff(token);
+  }, [token]);
+
+  const staffResource = useApiResource(token ? loadStaff : null);
+  const staff = staffResource.data?.staff ?? [];
+  // The select shows names; the API wants the id behind the chosen one.
+  const hiringManagerNames = staff.map((person) => person.name);
+  const [formError, setFormError] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const submit = async (status: JobStatus) => {
+    if (!token) {
+      const message = "Your session has expired. Sign in again to publish a role.";
+      setFormError(message);
+      toast.error("Not signed in", message);
+      return;
+    }
+
+    setPending(status);
+    setFormError("");
+    setErrors({});
+
+    try {
+      const manager = staff.find((person) => person.name === draft.hiringManager);
+      const created = await createJob(token, toPayload(draft, status, manager?.id ?? null));
+      toast.success(
+        status === "open" ? "Role published" : "Draft saved",
+        status === "open"
+          ? `${created.title} is now live on the careers page.`
+          : `${created.title} stays private until you publish it.`,
+      );
+      router.push("/open-roles");
+    } catch (error) {
+      const byField = fieldErrors(error);
+      setErrors(byField);
+      const message =
+        Object.keys(byField).length > 0
+          ? "Please correct the highlighted fields."
+          : errorMessage(error, "We could not save this role. Please try again.");
+      setFormError(message);
+      toast.error(status === "open" ? "Could not publish role" : "Could not save draft", message);
+      setPending(null);
+    }
+  };
 
   const set =
     <K extends keyof JobDraft>(key: K) =>
@@ -274,17 +373,10 @@ export function CreateJobForm() {
             </p>
 
             <p className="mt-6 mb-1.5 text-sm font-medium text-[#092A31]">About the role *</p>
-            <div className="overflow-hidden rounded-xl border border-[#E6EDEF]">
-              <EditorToolbar />
-              <textarea
-                aria-label="About the role"
-                value={draft.about}
-                onChange={(event) => set("about")(event.target.value)}
-                rows={8}
-                placeholder="Briefly describe"
-                className="w-full resize-y bg-white px-4 py-3 text-sm leading-relaxed text-[#092A31] outline-none placeholder:text-[#94A3B8]"
-              />
-            </div>
+            <RichTextEditor
+              initialData={draft.about}
+              onChange={(_, editor) => set("about")(editor.getData())}
+            />
             <p className="mt-3 text-sm text-[#64748B]">
               Include responsibilities, requirements and what makes your team a great place to
               work.
@@ -302,10 +394,9 @@ export function CreateJobForm() {
 
             <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
               <Field label="Application deadline *" htmlFor="deadline">
-                <SelectInput
+                <DateInput
                   id="deadline"
                   value={draft.deadline}
-                  options={DEADLINES}
                   onChange={set("deadline")}
                 />
               </Field>
@@ -313,8 +404,11 @@ export function CreateJobForm() {
                 <SelectInput
                   id="hiring-manager"
                   value={draft.hiringManager}
-                  options={HIRING_MANAGERS}
+                  options={hiringManagerNames}
                   onChange={set("hiringManager")}
+                  placeholder={
+                    staffResource.status === "loading" ? "Loading staff…" : "Select"
+                  }
                 />
               </Field>
             </div>
@@ -377,19 +471,36 @@ export function CreateJobForm() {
       {/* ---------------------------------------------------- Action bar */}
       <div className="fixed right-0 bottom-0 left-0 border-t border-[#EEF2F6] bg-[#F6F9F9]/95 backdrop-blur lg:left-60">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 lg:px-8">
-          <p className="text-sm text-[#64748B]">Your job stays private until you publish it.</p>
+          {formError ? (
+            <p role="alert" className="text-sm font-medium text-[#C0392B]">
+              {formError}
+              {Object.entries(errors).length > 0 && (
+                <span className="block font-normal">
+                  {Object.entries(errors)
+                    .map(([field, message]) => `${field}: ${message}`)
+                    .join(" · ")}
+                </span>
+              )}
+            </p>
+          ) : (
+            <p className="text-sm text-[#64748B]">Your job stays private until you publish it.</p>
+          )}
           <div className="flex items-center gap-3">
             <button
               type="button"
-              className="h-12 rounded-xl border border-[#D9E5E8] bg-white px-6 text-sm font-semibold text-[#092A31] transition-colors hover:bg-[#F1F5F6]"
+              disabled={pending !== null}
+              onClick={() => void submit("draft")}
+              className="h-12 rounded-xl border border-[#D9E5E8] bg-white px-6 text-sm font-semibold text-[#092A31] transition-colors hover:bg-[#F1F5F6] disabled:opacity-60"
             >
-              Save as draft
+              {pending === "draft" ? "Saving…" : "Save as draft"}
             </button>
             <button
               type="button"
-              className="h-12 rounded-xl bg-[#156374] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#0f4d5a]"
+              disabled={pending !== null}
+              onClick={() => void submit("open")}
+              className="h-12 rounded-xl bg-[#156374] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#0f4d5a] disabled:opacity-60"
             >
-              Publish job
+              {pending === "open" ? "Publishing…" : "Publish job"}
             </button>
           </div>
         </div>

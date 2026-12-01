@@ -1,7 +1,8 @@
 "use client";
 
-import { Check, ChevronDown, Info, TriangleAlert } from "lucide-react";
+import { Check, Info, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SelectDropdown } from "@/components/ui/select-dropdown";
 
 export function Avatar({ initials, size = "md" }: { initials: string; size?: "sm" | "md" }) {
   return (
@@ -123,22 +124,13 @@ export function SelectRow({
           {label}
         </label>
       )}
-      <div className="relative">
-        <select
-          id={id}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          className="h-12 w-full appearance-none rounded-xl bg-[#F7F9FA] pr-10 pl-4 text-sm text-[#092A31] outline-none focus:ring-1 focus:ring-[#156374]"
-        >
-          {options.map((option) => (
-            <option key={option}>{option}</option>
-          ))}
-        </select>
-        <ChevronDown
-          className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-[#092A31]"
-          aria-hidden
-        />
-      </div>
+      <SelectDropdown
+        id={id}
+        options={options}
+        value={value}
+        onChange={onChange}
+          triggerClassName="border-0 bg-[#F7F9FA]"
+      />
     </div>
   );
 }

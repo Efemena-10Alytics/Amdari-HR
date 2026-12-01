@@ -1,32 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { errorMessage, fieldErrors } from "@/lib/api";
+import { useAuth } from "@/features/auth/auth-context";
+import { listStaff, updateJob } from "@/features/jobs/hr-jobs-api";
+import { useApiResource } from "@/features/use-api-resource";
+import type { HrJob } from "@/features/jobs/types";
 import {
   ArrowLeft,
-  Bold,
   Check,
-  ChevronDown,
   Info,
-  Italic,
-  Link2,
-  List,
-  Underline,
 } from "lucide-react";
 import {
-  DEADLINES,
   DEPARTMENTS,
   EMPLOYMENT_TYPES,
-  HIRING_LEADS,
   LOCATIONS,
   RECRUITERS,
   REQUIREMENT_LEVELS,
   ROLE_ABOUT,
-  ROLE_REQUIREMENTS,
-  ROLE_RESPONSIBILITIES,
   WORK_ARRANGEMENTS,
   type Role,
 } from "./data";
+import { DateInput } from "@/components/ui/date-input";
+import { RichTextEditor } from "@/components/ui/editor";
+import { SelectDropdown } from "@/components/ui/select-dropdown";
+import { useToast } from "@/components/ui/toast";
 
 function Field({
   id,
@@ -78,49 +78,13 @@ function SelectInput({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="relative">
-      <select
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="h-13 w-full appearance-none rounded-xl bg-[#F7F9FA] pr-10 pl-4 text-sm text-[#092A31] outline-none focus:ring-1 focus:ring-[#156374]"
-      >
-        {options.map((option) => (
-          <option key={option}>{option}</option>
-        ))}
-      </select>
-      <ChevronDown
-        className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-[#092A31]"
-        aria-hidden
-      />
-    </div>
-  );
-}
-
-/** Static formatting bar above each description editor. */
-function Toolbar() {
-  return (
-    <div className="flex items-center gap-1 border-b border-[#E6EDEF] px-3 py-2 text-[#475569]">
-      {[Bold, Italic, Underline].map((Icon, index) => (
-        <button
-          key={index}
-          type="button"
-          className="flex size-7 items-center justify-center rounded hover:bg-[#F1F5F6]"
-        >
-          <Icon className="size-3.5" aria-hidden />
-        </button>
-      ))}
-      <span className="mx-1 h-5 w-px bg-[#E6EDEF]" aria-hidden />
-      {[List, Link2].map((Icon, index) => (
-        <button
-          key={index}
-          type="button"
-          className="flex size-7 items-center justify-center rounded hover:bg-[#F1F5F6]"
-        >
-          <Icon className="size-3.5" aria-hidden />
-        </button>
-      ))}
-    </div>
+    <SelectDropdown
+      id={id}
+      options={options}
+      value={value}
+      onChange={onChange}
+      triggerClassName="h-13 border-0 bg-[#F7F9FA]"
+    />
   );
 }
 
@@ -128,43 +92,55 @@ function Editor({
   label,
   value,
   onChange,
-  rows = 4,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  rows?: number;
 }) {
   return (
     <div className="min-w-0">
       <p className="mb-1.5 text-sm text-[#092A31]">{label}</p>
-      <div className="overflow-hidden rounded-xl border border-[#E6EDEF]">
-        <Toolbar />
-        <textarea
-          aria-label={label}
-          value={value}
-          rows={rows}
-          onChange={(event) => onChange(event.target.value)}
-          className="w-full resize-y bg-white px-4 py-3 text-sm leading-relaxed text-[#092A31] outline-none"
-        />
-      </div>
+      <RichTextEditor initialData={value} onChange={(_, editor) => onChange(editor.getData())} />
     </div>
   );
 }
 
-export function EditRole({ role }: { role: Role }) {
+export function EditRole({
+  role,
+  job,
+  onSaved,
+}: {
+  role: Role;
+  job: HrJob;
+  onSaved: () => void;
+}) {
+  const router = useRouter();
+  const { token } = useAuth();
+  const toast = useToast();
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+
+  const loadStaff = useCallback(() => {
+    if (!token) return Promise.reject(new Error("Not signed in"));
+    return listStaff(token);
+  }, [token]);
+
+  const staffResource = useApiResource(token ? loadStaff : null);
+  const staff = staffResource.data?.staff ?? [];
+  const hiringLeadNames = staff.map((person) => person.name);
+
+  // Seeded from the API row; the long-form copy falls back to the sample
+  // sections until a role carries its own.
   const [form, setForm] = useState({
-    title: role.title,
-    department: "Design & Engineering",
-    employmentType: role.employmentType,
-    workArrangement: "Remote",
-    location: "Anywhere",
-    about: ROLE_ABOUT,
-    responsibilities: ROLE_RESPONSIBILITIES.map((line) => `• ${line}`).join("\n"),
-    requirements: ROLE_REQUIREMENTS.map((line) => `• ${line}`).join("\n"),
-    hiringLead: HIRING_LEADS[0],
+    title: job.title,
+    department: job.department,
+    employmentType: job.employment_type ?? "",
+    workArrangement: job.workplace ?? "Remote",
+    location: job.location ?? "",
+    about: job.about_role ?? ROLE_ABOUT,
+    hiringLead: job.hiring_manager?.name ?? "",
     recruiter: RECRUITERS[0],
-    deadline: DEADLINES[0],
+    deadline: job.deadline ?? "",
     personalDetails: REQUIREMENT_LEVELS[0],
     cv: REQUIREMENT_LEVELS[0],
     portfolio: REQUIREMENT_LEVELS[0],
@@ -174,6 +150,44 @@ export function EditRole({ role }: { role: Role }) {
     <K extends keyof typeof form>(key: K) =>
     (value: (typeof form)[K]) =>
       setForm((current) => ({ ...current, [key]: value }));
+
+  const save = async () => {
+    if (!token) {
+      const message = "Your session has expired. Sign in again to save.";
+      setSaveError(message);
+      toast.error("Not signed in", message);
+      return;
+    }
+
+    setSaving(true);
+    setSaveError("");
+
+    try {
+      await updateJob(token, job.id, {
+        title: form.title.trim(),
+        department: form.department,
+        employment_type: form.employmentType || null,
+        workplace: form.workArrangement || null,
+        location: form.location.trim() || null,
+        about_role: form.about.trim() || null,
+        deadline: form.deadline || null,
+        hiring_manager_id:
+          staff.find((person) => person.name === form.hiringLead)?.id ?? null,
+      });
+      onSaved();
+      toast.success("Changes saved", `${form.title.trim() || job.title} has been updated.`);
+      router.push(`/open-roles/${job.id}`);
+    } catch (error) {
+      const byField = fieldErrors(error);
+      const message =
+        Object.keys(byField).length > 0
+          ? Object.entries(byField).map(([f, m]) => `${f}: ${m}`).join(" · ")
+          : errorMessage(error, "We could not save your changes.");
+      setSaveError(message);
+      toast.error("Could not save changes", message);
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="min-w-0 px-4 pb-10 lg:px-8">
@@ -261,19 +275,6 @@ export function EditRole({ role }: { role: Role }) {
                 label="About this role *"
                 value={form.about}
                 onChange={set("about")}
-                rows={3}
-              />
-              <Editor
-                label="Responsibilities *"
-                value={form.responsibilities}
-                onChange={set("responsibilities")}
-                rows={5}
-              />
-              <Editor
-                label="Requirements *"
-                value={form.requirements}
-                onChange={set("requirements")}
-                rows={4}
               />
             </div>
           </section>
@@ -327,7 +328,7 @@ export function EditRole({ role }: { role: Role }) {
               <Field id="hiring-lead" label="Hiring lead *">
                 <SelectInput
                   id="hiring-lead"
-                  options={HIRING_LEADS}
+                  options={hiringLeadNames}
                   value={form.hiringLead}
                   onChange={set("hiringLead")}
                 />
@@ -341,11 +342,11 @@ export function EditRole({ role }: { role: Role }) {
                 />
               </Field>
               <Field id="deadline" label="Application deadline *">
-                <SelectInput
+                <DateInput
                   id="deadline"
-                  options={DEADLINES}
                   value={form.deadline}
                   onChange={set("deadline")}
+                  className="h-13 border-0 bg-[#F7F9FA]"
                 />
               </Field>
             </div>
@@ -388,7 +389,13 @@ export function EditRole({ role }: { role: Role }) {
       </div>
 
       <div className="app-card mt-5 flex flex-wrap items-center justify-between gap-3 p-6">
-        <p className="text-sm text-[#64748B]">Your changes will apply when you save.</p>
+        {saveError ? (
+          <p role="alert" className="text-sm font-medium text-[#C0392B]">
+            {saveError}
+          </p>
+        ) : (
+          <p className="text-sm text-[#64748B]">Your changes will apply when you save.</p>
+        )}
         <div className="flex items-center gap-3">
           <Link
             href={`/open-roles/${role.id}`}
@@ -398,9 +405,11 @@ export function EditRole({ role }: { role: Role }) {
           </Link>
           <button
             type="button"
-            className="inline-flex h-12 items-center rounded-xl bg-[#156374] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#0f4d5a]"
+            disabled={saving}
+            onClick={() => void save()}
+            className="inline-flex h-12 items-center rounded-xl bg-[#156374] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#0f4d5a] disabled:opacity-60"
           >
-            Save Changes
+            {saving ? "Saving…" : "Save Changes"}
           </button>
         </div>
       </div>

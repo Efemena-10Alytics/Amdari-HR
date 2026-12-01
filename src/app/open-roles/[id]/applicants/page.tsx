@@ -1,21 +1,19 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { ROLES, findRole } from "@/components/open-roles/data";
+"use client";
+
+import { use } from "react";
+import { JobLoader } from "@/components/loaders";
 import { RoleApplicants } from "@/components/open-roles/role-applicants";
+import { toRole } from "@/features/jobs/adapters";
 
-type ApplicantsPageProps = { params: Promise<{ id: string }> };
+type PageProps = { params: Promise<{ id: string }> };
 
-export const metadata: Metadata = { title: "Role applicants | Amdari Recruitment" };
+/** Applicants for one role. */
+export default function Page({ params }: PageProps) {
+  const { id } = use(params);
 
-export function generateStaticParams() {
-  return ROLES.map((role) => ({ id: role.id }));
-}
-
-export default async function RoleApplicantsPage({ params }: ApplicantsPageProps) {
-  const { id } = await params;
-  const role = findRole(id);
-
-  if (!role) notFound();
-
-  return <RoleApplicants role={role} />;
+  return (
+    <JobLoader id={id}>
+      {(job) => <RoleApplicants role={toRole(job)} />}
+    </JobLoader>
+  );
 }

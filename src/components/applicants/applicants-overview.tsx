@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
-  ChevronDown,
   FileText,
   Mail,
   Plus,
@@ -14,18 +14,44 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MetricCard } from "@/components/metric-card";
-import {
-  APPLICANTS,
-  APPLICANT_STATS,
-  APPLICANT_TABS,
-  ROLE_FILTERS,
-  SOURCE_FILTERS,
-  STAGE_FILTERS,
-  TAB_STAGE,
-  type Applicant,
-} from "./data";
+import { useAuth } from "@/features/auth/auth-context";
+import { listApplications, listJobs } from "@/features/jobs/hr-jobs-api";
+import type { ApplicationStage, HrApplication } from "@/features/jobs/types";
+import { useApiResource } from "@/features/use-api-resource";
+import type { Stage } from "./data";
 import { ExportApplicantsModal } from "./export-applicants-modal";
 import { Avatar, StagePill } from "./ui";
+import { SelectDropdown } from "@/components/ui/select-dropdown";
+import { RowMenu } from "@/components/ui/row-menu";
+
+const ALL_ROLES = "All roles";
+const ALL_SOURCES = "All sources";
+const SOURCES = [ALL_SOURCES, "Careers page", "Referral", "LinkedIn"];
+
+const TABS: { key: string; label: string; stage: ApplicationStage | null }[] = [
+  { key: "all", label: "All", stage: null },
+  { key: "new", label: "New", stage: "new" },
+  { key: "screening", label: "Screening", stage: "screening" },
+  { key: "interview", label: "Interview", stage: "interview" },
+  { key: "offer", label: "Offer sent", stage: "offer_sent" },
+];
+
+/** The API's snake_case stage mapped onto the pill component's labels. */
+const STAGE_LABEL: Record<ApplicationStage, Stage> = {
+  new: "New",
+  screening: "Screening",
+  interview: "Interview",
+  offer_sent: "Offer sent",
+  not_proceeding: "Not proceeding",
+};
+
+function formatDate(value: string | null): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
 
 function FilterSelect({
   id,
@@ -39,82 +65,43 @@ function FilterSelect({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="relative">
-      <select
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="h-12 w-full appearance-none rounded-xl border border-[#E6EDEF] bg-white pr-10 pl-4 text-sm text-[#092A31] outline-none focus:border-[#156374]"
-      >
-        {options.map((option) => (
-          <option key={option}>{option}</option>
-        ))}
-      </select>
-      <ChevronDown
-        className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-[#092A31]"
-        aria-hidden
-      />
-    </div>
+    <SelectDropdown
+      id={id}
+      options={options}
+      value={value}
+      onChange={onChange}
+    />
   );
 }
 
 /** The ⋯ menu on each row. */
-function ApplicantActionsMenu({ applicant }: { applicant: Applicant }) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (event: MouseEvent) => {
-      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
+function ApplicantActionsMenu({ application }: { application: HrApplication }) {
   const item =
     "flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors hover:bg-[#F4F8F9]";
 
   return (
-    <div ref={wrapRef} className="relative flex justify-end">
-      <button
-        type="button"
-        aria-label={`Actions for ${applicant.name}`}
-        aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
-        className="flex size-8 items-center justify-center rounded-lg text-[#64748B] transition-colors hover:bg-[#F1F5F6]"
-      >
-        <span className="text-lg leading-none" aria-hidden>
-          ⋯
-        </span>
-      </button>
-
-      {open && (
-        <div className="absolute top-full right-0 z-20 mt-1 w-60 overflow-hidden rounded-xl border border-[#EEF2F6] bg-white py-2 shadow-xl">
+    <RowMenu label={`Actions for ${application.full_name}`}>
+      {() => (
+        <>
           <div className="px-4 pt-1 pb-3">
             <p className="text-xs tracking-wide text-[#94A3B8] uppercase">Applicant actions</p>
-            <p className="mt-1 truncate text-sm font-semibold text-[#092A31]">{applicant.name}</p>
+            <p className="mt-1 truncate text-sm font-semibold text-[#092A31]">
+              {application.full_name}
+            </p>
           </div>
 
-          <Link href={`/applicants/${applicant.id}`} className={cn(item, "text-[#092A31]")}>
+          <Link href={`/applicants/${application.id}`} className={cn(item, "text-[#092A31]")}>
             <FileText className="size-4 text-[#64748B]" aria-hidden />
             View profile
           </Link>
-          <Link href={`/applicants/${applicant.id}/email`} className={cn(item, "text-[#092A31]")}>
+          <Link
+            href={`/applicants/${application.id}/email`}
+            className={cn(item, "text-[#092A31]")}
+          >
             <Mail className="size-4 text-[#64748B]" aria-hidden />
             Email applicant
           </Link>
-          <Link
-            href={`/applicants/${applicant.id}?stage=moved`}
-            className={cn(item, "text-[#092A31]")}
-          >
+          <Link href={`/applicants/${application.id}`} className={cn(item, "text-[#092A31]")}>
             <Workflow className="size-4 text-[#64748B]" aria-hidden />
             Move stage
           </Link>
@@ -122,52 +109,93 @@ function ApplicantActionsMenu({ applicant }: { applicant: Applicant }) {
           <hr className="my-2 border-[#EEF2F6]" />
 
           <Link
-            href={`/applicants/${applicant.id}/decision`}
+            href={`/applicants/${application.id}/decision`}
             className={cn(item, "text-[#C0392B]")}
           >
             <UserX className="size-4" aria-hidden />
             Reject applicant
           </Link>
-        </div>
+        </>
       )}
-    </div>
+    </RowMenu>
   );
 }
 
-export function ApplicantsOverview() {
-  const [tab, setTab] = useState<string>(APPLICANT_TABS[0].key);
+function ApplicantsContent() {
+  const { token } = useAuth();
+  const searchParams = useSearchParams();
+  const jobFromUrl = searchParams.get("job");
+
+  const [tab, setTab] = useState(TABS[0].key);
   const [search, setSearch] = useState("");
-  const [role, setRole] = useState(ROLE_FILTERS[0]);
-  const [stage, setStage] = useState(STAGE_FILTERS[0]);
-  const [source, setSource] = useState(SOURCE_FILTERS[0]);
-  const [selected, setSelected] = useState<string[]>([]);
+  const [role, setRole] = useState(ALL_ROLES);
+  const [source, setSource] = useState(ALL_SOURCES);
+  const [selected, setSelected] = useState<number[]>([]);
   const [exporting, setExporting] = useState(false);
 
-  const applicants = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    const tabStage = TAB_STAGE[tab];
-    return APPLICANTS.filter((applicant) => {
-      const matchesTab = !tabStage || applicant.stage === tabStage;
-      const matchesRole = role === ROLE_FILTERS[0] || applicant.appliedFor === role;
-      const matchesStage = stage === STAGE_FILTERS[0] || applicant.stage === stage;
-      const matchesSource = source === SOURCE_FILTERS[0] || applicant.source === source;
-      const matchesSearch = !needle || applicant.name.toLowerCase().includes(needle);
-      return matchesTab && matchesRole && matchesStage && matchesSource && matchesSearch;
-    });
-  }, [role, search, source, stage, tab]);
+  const stage = TABS.find((item) => item.key === tab)?.stage ?? null;
 
-  const allShown = applicants.length > 0 && applicants.every((a) => selected.includes(a.id));
+  // Role filter options come from the roles themselves, not the current page
+  // of applicants, so a role with no applicants is still selectable.
+  const loadJobs = useCallback(() => {
+    if (!token) return Promise.reject(new Error("Not signed in"));
+    return listJobs(token, { per_page: 100 });
+  }, [token]);
+
+  const jobsResource = useApiResource(token ? loadJobs : null);
+  const jobOptions = jobsResource.data?.jobs ?? [];
+  const roleNames = [ALL_ROLES, ...jobOptions.map((job) => job.title)];
+  const selectedJobSlug =
+    jobFromUrl ?? (role === ALL_ROLES ? undefined : jobOptions.find((j) => j.title === role)?.slug);
+
+  const load = useCallback(() => {
+    if (!token) return Promise.reject(new Error("Not signed in"));
+    return listApplications(token, {
+      stage: stage ?? undefined,
+      source: source === ALL_SOURCES ? undefined : source,
+      job: selectedJobSlug,
+      search: search.trim() || undefined,
+      per_page: 25,
+    });
+  }, [token, stage, source, selectedJobSlug, search]);
+
+  const { status: loadStatus, data, error } = useApiResource(
+    token ? load : null,
+    "We could not load applicants.",
+  );
+
+  const applications = data?.applications ?? [];
+  const stats = data?.stats;
+
+  const allShown =
+    applications.length > 0 && applications.every((a) => selected.includes(a.id));
 
   const toggleAll = () =>
-    setSelected(allShown ? [] : applicants.map((applicant) => applicant.id));
+    setSelected(allShown ? [] : applications.map((application) => application.id));
 
-  const toggleOne = (id: string) =>
+  const toggleOne = (id: number) =>
     setSelected((current) =>
       current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
     );
 
   const box =
     "size-4.5 shrink-0 cursor-pointer appearance-none rounded border border-[#CBD5E1] bg-white checked:border-[#156374] checked:bg-[#156374]";
+
+  const tabCount = (key: string) => {
+    if (!stats) return "–";
+    switch (key) {
+      case "all":
+        return stats.total;
+      case "new":
+        return stats.new;
+      case "screening":
+        return stats.screening;
+      case "interview":
+        return stats.interview;
+      default:
+        return stats.offer_sent;
+    }
+  };
 
   return (
     <div className="min-w-0 px-4 py-8 lg:px-8">
@@ -200,22 +228,40 @@ export function ApplicantsOverview() {
 
       {/* Metrics */}
       <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        {APPLICANT_STATS.map((stat) => (
-          <MetricCard
-            key={stat.label}
-            label={stat.label}
-            value={stat.value}
-            chip={stat.chip}
-            period={stat.period}
-            chipTone="tint"
-          />
-        ))}
+        <MetricCard
+          label="Total applications"
+          value={String(stats?.total ?? 0)}
+          chip={`${jobOptions.length} roles`}
+          period="All time"
+          chipTone="tint"
+        />
+        <MetricCard
+          label="New applications"
+          value={String(stats?.new ?? 0)}
+          chip="Need review"
+          period="All time"
+          chipTone="tint"
+        />
+        <MetricCard
+          label="In screening"
+          value={String(stats?.screening ?? 0)}
+          chip="Ready for review"
+          period="All time"
+          chipTone="tint"
+        />
+        <MetricCard
+          label="Interview / offer"
+          value={`${stats?.interview ?? 0} / ${stats?.offer_sent ?? 0}`}
+          chip="Next steps"
+          period="All time"
+          chipTone="tint"
+        />
       </div>
 
       {/* Applicants table */}
       <section className="app-card mt-5 min-w-0">
         <div className="flex flex-wrap gap-6 border-b border-[#EEF2F6] px-6">
-          {APPLICANT_TABS.map((item) => (
+          {TABS.map((item) => (
             <button
               key={item.key}
               type="button"
@@ -228,7 +274,7 @@ export function ApplicantsOverview() {
                   : "border-transparent text-[#64748B] hover:text-[#092A31]",
               )}
             >
-              {item.label} <span className="ml-1 text-[#94A3B8]">{item.count}</span>
+              {item.label} <span className="ml-1 text-[#94A3B8]">{tabCount(item.key)}</span>
             </button>
           ))}
         </div>
@@ -248,26 +294,13 @@ export function ApplicantsOverview() {
               className="h-12 w-full rounded-xl border border-[#E6EDEF] bg-white pr-4 pl-11 text-sm text-[#092A31] outline-none placeholder:text-[#94A3B8] focus:border-[#156374]"
             />
           </div>
-          <div className="w-full sm:w-46">
-            <FilterSelect
-              id="role-filter"
-              options={ROLE_FILTERS}
-              value={role}
-              onChange={setRole}
-            />
-          </div>
-          <div className="w-full sm:w-44">
-            <FilterSelect
-              id="stage-filter"
-              options={STAGE_FILTERS}
-              value={stage}
-              onChange={setStage}
-            />
+          <div className="w-full sm:w-52">
+            <FilterSelect id="role-filter" options={roleNames} value={role} onChange={setRole} />
           </div>
           <div className="w-full sm:w-44">
             <FilterSelect
               id="source-filter"
-              options={SOURCE_FILTERS}
+              options={SOURCES}
               value={source}
               onChange={setSource}
             />
@@ -296,46 +329,78 @@ export function ApplicantsOverview() {
               </tr>
             </thead>
             <tbody>
-              {applicants.map((applicant) => (
-                <tr key={applicant.id} className="border-b border-[#F4F7F8] last:border-b-0">
+              {applications.map((application) => (
+                <tr key={application.id} className="border-b border-[#F4F7F8] last:border-b-0">
                   <td className="py-5 pl-6">
                     <input
                       type="checkbox"
-                      checked={selected.includes(applicant.id)}
-                      onChange={() => toggleOne(applicant.id)}
-                      aria-label={`Select ${applicant.name}`}
+                      checked={selected.includes(application.id)}
+                      onChange={() => toggleOne(application.id)}
+                      aria-label={`Select ${application.full_name}`}
                       className={box}
                     />
                   </td>
                   <td className="py-5">
                     <span className="flex items-center gap-3">
-                      <Avatar initials={applicant.initials} />
+                      <Avatar initials={application.initials} />
                       <span className="min-w-0">
                         <Link
-                          href={`/applicants/${applicant.id}`}
+                          href={`/applicants/${application.id}`}
                           className="font-semibold text-[#092A31] hover:underline"
                         >
-                          {applicant.name}
+                          {application.full_name}
                         </Link>
                         <span className="mt-0.5 block text-sm text-[#64748B]">
-                          {applicant.headline} · {applicant.location}
+                          {application.location || application.email}
                         </span>
                       </span>
                     </span>
                   </td>
-                  <td className="py-5 text-sm text-[#475569]">{applicant.appliedFor}</td>
-                  <td className="py-5">
-                    <StagePill stage={applicant.stage} />
+                  <td className="py-5 text-sm text-[#475569]">
+                    {application.job?.title ?? "—"}
                   </td>
-                  <td className="py-5 text-sm text-[#475569]">{applicant.applied}</td>
-                  <td className="py-5 text-sm text-[#475569]">{applicant.source}</td>
+                  <td className="py-5">
+                    <StagePill stage={STAGE_LABEL[application.stage]} />
+                  </td>
+                  <td className="py-5 text-sm text-[#475569]">
+                    {formatDate(application.applied_at)}
+                  </td>
+                  <td className="py-5 text-sm text-[#475569]">{application.source}</td>
                   <td className="py-5 pr-6">
-                    <ApplicantActionsMenu applicant={applicant} />
+                    <ApplicantActionsMenu application={application} />
                   </td>
                 </tr>
               ))}
 
-              {applicants.length === 0 && (
+              {loadStatus === "idle" && (
+                <tr>
+                  <td colSpan={7} className="px-6 py-12 text-center text-sm text-[#64748B]">
+                    Sign in as HR personnel to see applicants.{" "}
+                    <Link href="/auth/sign-in" className="font-semibold text-[#156374]">
+                      Sign in
+                    </Link>
+                    .
+                  </td>
+                </tr>
+              )}
+
+              {loadStatus === "loading" && applications.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-6 py-12 text-center text-sm text-[#64748B]">
+                    Loading applicants…
+                  </td>
+                </tr>
+              )}
+
+              {loadStatus === "error" && (
+                <tr>
+                  <td colSpan={7} className="px-6 py-12 text-center text-sm text-[#C0392B]">
+                    {error}
+                  </td>
+                </tr>
+              )}
+
+              {loadStatus === "ready" && applications.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-6 py-12 text-center text-sm text-[#64748B]">
                     No applicants match these filters yet.
@@ -348,38 +413,23 @@ export function ApplicantsOverview() {
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF2F6] px-6 py-4">
           <p className="text-sm text-[#64748B]">
-            Showing 1–{applicants.length} of {APPLICANT_TABS[0].count} applicants
+            Showing {applications.length} of {data?.pagination.total ?? 0} applicants
           </p>
-          <nav aria-label="Pagination" className="flex items-center gap-1 text-sm">
-            <button type="button" className="px-3 py-1.5 text-[#64748B]">
-              ← Previous
-            </button>
-            <span className="flex size-8 items-center justify-center rounded-md bg-[#156374] font-semibold text-white">
-              1
-            </span>
-            <button
-              type="button"
-              className="flex size-8 items-center justify-center rounded-md text-[#64748B] hover:bg-[#F6F8FA]"
-            >
-              2
-            </button>
-            <button
-              type="button"
-              className="flex size-8 items-center justify-center rounded-md text-[#64748B] hover:bg-[#F6F8FA]"
-            >
-              3
-            </button>
-            <span className="px-1 text-[#94A3B8]" aria-hidden>
-              …
-            </span>
-            <button type="button" className="px-3 py-1.5 text-[#64748B]">
-              Next →
-            </button>
-          </nav>
         </div>
       </section>
 
       <ExportApplicantsModal open={exporting} onClose={() => setExporting(false)} />
     </div>
+  );
+}
+
+export function ApplicantsOverview() {
+  // useSearchParams needs a boundary; the page is otherwise statically shelled.
+  return (
+    <Suspense
+      fallback={<div className="px-4 py-8 text-sm text-[#64748B] lg:px-8">Loading…</div>}
+    >
+      <ApplicantsContent />
+    </Suspense>
   );
 }

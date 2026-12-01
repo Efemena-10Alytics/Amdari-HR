@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronLeft, ChevronRight, Info, Plus, Video } from "lucide-react";
+import { ChevronLeft, ChevronRight, Info, Plus, Video } from "lucide-react";
 import { MetricCard } from "@/components/metric-card";
 import { cn } from "@/lib/utils";
 import {
@@ -16,6 +16,7 @@ import {
   groupByDay,
   type InterviewStatus,
 } from "./data";
+import { SelectDropdown } from "@/components/ui/select-dropdown";
 
 const STATUS_STYLE: Record<InterviewStatus, string> = {
   Confirmed: "bg-[#DCF5E4] text-[#1F7A4A]",
@@ -35,22 +36,12 @@ function Select({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="relative">
-      <select
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="h-12 w-full appearance-none rounded-xl border border-[#E6EDEF] bg-white pr-10 pl-4 text-sm text-[#092A31] outline-none focus:border-[#156374]"
-      >
-        {options.map((option) => (
-          <option key={option}>{option}</option>
-        ))}
-      </select>
-      <ChevronDown
-        className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-[#092A31]"
-        aria-hidden
-      />
-    </div>
+    <SelectDropdown
+      id={id}
+      options={options}
+      value={value}
+      onChange={onChange}
+    />
   );
 }
 

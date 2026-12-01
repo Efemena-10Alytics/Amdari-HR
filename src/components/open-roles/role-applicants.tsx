@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowDownNarrowWide, ChevronDown, ChevronRight, Search } from "lucide-react";
+import { ArrowDownNarrowWide, ChevronRight, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { APPLICANTS, APPLICANT_TABS, type ApplicantStage, type Role } from "./data";
 import { RoleHeader } from "./role-header";
+import { SelectDropdown } from "@/components/ui/select-dropdown";
 
 const STAGE_STYLE: Record<ApplicantStage, string> = {
   New: "bg-[#E8EFF1] text-[#0C3640]",
@@ -29,22 +30,12 @@ function Select({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="relative">
-      <select
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="h-13 w-full appearance-none rounded-xl border border-[#E6EDEF] bg-white pr-10 pl-4 text-sm text-[#092A31] outline-none focus:border-[#156374]"
-      >
-        {options.map((option) => (
-          <option key={option}>{option}</option>
-        ))}
-      </select>
-      <ChevronDown
-        className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-[#092A31]"
-        aria-hidden
-      />
-    </div>
+    <SelectDropdown
+      id={id}
+      options={options}
+      value={value}
+      onChange={onChange}
+    />
   );
 }
 

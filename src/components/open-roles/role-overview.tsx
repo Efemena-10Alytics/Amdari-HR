@@ -1,12 +1,7 @@
 import Link from "next/link";
 import { Briefcase, Building2, CalendarDays, Info, MapPin } from "lucide-react";
-import {
-  PIPELINE_STAGES,
-  ROLE_ABOUT,
-  ROLE_REQUIREMENTS,
-  ROLE_RESPONSIBILITIES,
-  type Role,
-} from "./data";
+import type { HrJob } from "@/features/jobs/types";
+import { PIPELINE_STAGES, type Role } from "./data";
 import { RoleHeader } from "./role-header";
 
 function DetailRow({
@@ -31,20 +26,7 @@ function DetailRow({
   );
 }
 
-function BulletList({ items }: { items: string[] }) {
-  return (
-    <ul className="mt-3 flex flex-col gap-2">
-      {items.map((item) => (
-        <li key={item} className="flex gap-2.5 text-sm leading-relaxed text-[#475569]">
-          <span className="mt-2 size-1 shrink-0 rounded-full bg-[#94A3B8]" aria-hidden />
-          {item}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function RoleOverview({ role }: { role: Role }) {
+export function RoleOverview({ role, job }: { role: Role; job: HrJob }) {
   return (
     <div className="min-w-0 px-4 py-8 lg:px-8">
       <RoleHeader role={role} tab="overview" />
@@ -93,15 +75,24 @@ export function RoleOverview({ role }: { role: Role }) {
             <h2 className="font-clash-display text-xl font-semibold text-[#092A31]">
               About this role
             </h2>
-            <p className="mt-4 text-sm leading-relaxed text-[#475569]">{ROLE_ABOUT}</p>
-
-            <hr className="my-5 border-[#EEF2F6]" />
-
-            <h3 className="text-sm font-semibold text-[#092A31]">What you&apos;ll do</h3>
-            <BulletList items={ROLE_RESPONSIBILITIES} />
-
-            <h3 className="mt-6 text-sm font-semibold text-[#092A31]">What you&apos;ll bring</h3>
-            <BulletList items={ROLE_REQUIREMENTS} />
+            {job.about_role ? (
+              // Authored by HR in the editor, so it is stored and shown as HTML.
+              <div
+                className="rich-text mt-4 text-sm leading-relaxed text-[#475569]"
+                dangerouslySetInnerHTML={{ __html: job.about_role }}
+              />
+            ) : (
+              <p className="mt-4 text-sm leading-relaxed text-[#94A3B8]">
+                No description yet.{" "}
+                <Link
+                  href={`/open-roles/${role.id}/edit`}
+                  className="font-semibold text-[#156374] hover:underline"
+                >
+                  Add one
+                </Link>
+                {" "}so candidates know what the role involves.
+              </p>
+            )}
           </section>
         </div>
 
@@ -143,10 +134,10 @@ export function RoleOverview({ role }: { role: Role }) {
                 aria-hidden
                 className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#E8EFF1] text-xs font-semibold text-[#156374]"
               >
-                DA
+                {role.hiringLeadInitials}
               </span>
               <div className="min-w-0">
-                <p className="truncate font-semibold text-[#092A31]">Daniel</p>
+                <p className="truncate font-semibold text-[#092A31]">{role.hiringLead}</p>
                 <p className="truncate text-sm text-[#64748B]">{role.department}</p>
               </div>
             </div>
@@ -157,9 +148,30 @@ export function RoleOverview({ role }: { role: Role }) {
             <h2 className="font-clash-display text-xl font-semibold text-[#092A31]">
               Application requirements
             </h2>
-            <p className="mt-4 text-sm leading-relaxed text-[#475569]">
-              Candidates provide their details and a CV. A portfolio or work sample is optional.
-            </p>
+            <ul className="mt-4 flex flex-col gap-2">
+              {[
+                ["Personal details", true],
+                ["CV / resume", job.application_settings.require_cv],
+                ["Portfolio link", job.application_settings.require_portfolio_link],
+                ["Cover letter", job.application_settings.ask_cover_letter],
+              ].map(([label, required]) => (
+                <li
+                  key={String(label)}
+                  className="flex items-center justify-between gap-3 text-sm text-[#475569]"
+                >
+                  {label}
+                  <span
+                    className={`inline-flex h-6 items-center rounded-full px-2.5 text-xs font-medium ${
+                      required
+                        ? "bg-[#DCF5E4] text-[#1F7A4A]"
+                        : "bg-[#F1F5F6] text-[#64748B]"
+                    }`}
+                  >
+                    {required ? "Required" : "Not asked"}
+                  </span>
+                </li>
+              ))}
+            </ul>
 
             <hr className="my-5 border-[#EEF2F6]" />
 
@@ -172,9 +184,13 @@ export function RoleOverview({ role }: { role: Role }) {
           <div className="flex items-start gap-3 rounded-2xl bg-[#EEF3F4] p-5">
             <Info className="mt-0.5 size-4 shrink-0 text-[#156374]" aria-hidden />
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-[#092A31]">Your role is open</p>
+              <p className="text-sm font-semibold text-[#092A31]">
+                {job.status === "open" ? "Your role is open" : `This role is ${job.status}`}
+              </p>
               <p className="mt-1 text-sm leading-relaxed text-[#475569]">
-                New applications will appear in the role&apos;s applicant pipeline.
+                {job.status === "open"
+                  ? "New applications will appear in the role's applicant pipeline."
+                  : "It is not visible on the careers page and cannot receive applications."}
               </p>
             </div>
           </div>

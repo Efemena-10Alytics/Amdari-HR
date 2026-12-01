@@ -2,15 +2,73 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowLeft, X } from "lucide-react";
+import { errorMessage, fieldErrors } from "@/lib/api";
+import { useAuth } from "@/features/auth/auth-context";
+import { rejectApplication } from "@/features/jobs/hr-jobs-api";
+import type { HrApplication } from "@/features/jobs/types";
 import { DECISION, type Applicant } from "./data";
 import { Banner, CheckRow, ContextCard, Field, TextArea, TextInput } from "./ui";
+import { useToast } from "@/components/ui/toast";
 
-export function ApplicationDecision({ applicant }: { applicant: Applicant }) {
-  const [reason, setReason] = useState(DECISION.reason);
-  const [note, setNote] = useState(DECISION.note);
-  const [notify, setNotify] = useState(true);
+export function ApplicationDecision({
+  applicant,
+  application,
+  onDecided,
+}: {
+  applicant: Applicant;
+  application: HrApplication;
+  onDecided: () => void;
+}) {
+  const router = useRouter();
+  const { token } = useAuth();
+  const toast = useToast();
+  const decided = application.stage === "not_proceeding";
+
+  const [reason, setReason] = useState(application.rejection_reason ?? DECISION.reason);
+  const [note, setNote] = useState(application.internal_note ?? "");
+  const [notify, setNotify] = useState(application.candidate_notified || !decided);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const firstName = applicant.name.split(" ")[0];
+
+  const send = async () => {
+    if (!token) {
+      const message = "Your session has expired. Sign in again to save.";
+      setSaveError(message);
+      toast.error("Not signed in", message);
+      return;
+    }
+
+    setSaving(true);
+    setSaveError("");
+
+    try {
+      await rejectApplication(token, application.id, {
+        rejection_reason: reason.trim(),
+        internal_note: note.trim() || undefined,
+        notify_candidate: notify,
+      });
+      onDecided();
+      toast.success(
+        "Decision saved",
+        notify
+          ? `${applicant.name} was marked Not proceeding and notified.`
+          : `${applicant.name} was marked Not proceeding.`,
+      );
+      router.push("/applicants");
+    } catch (error) {
+      const byField = fieldErrors(error);
+      const message =
+        Object.keys(byField).length > 0
+          ? Object.entries(byField).map(([f, m]) => `${f}: ${m}`).join(" · ")
+          : errorMessage(error, "We could not save this decision.");
+      setSaveError(message);
+      toast.error("Could not save decision", message);
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="min-w-0 px-4 py-8 lg:px-8">
@@ -71,13 +129,29 @@ export function ApplicationDecision({ applicant }: { applicant: Applicant }) {
             />
           </div>
 
-          {notify && <p className="mt-3 text-sm text-[#64748B]">{DECISION.notified}</p>}
+          {notify && (
+            <p className="mt-3 text-sm text-[#64748B]">
+              A notification will be sent to {application.email} using the application update
+              template.
+            </p>
+          )}
 
-          <div className="mt-5">
-            <Banner tone="rose" title="Applicant marked Not proceeding">
-              {DECISION.confirmed}
-            </Banner>
-          </div>
+          {saveError && (
+            <p role="alert" className="mt-4 text-sm font-medium text-[#C0392B]">
+              {saveError}
+            </p>
+          )}
+
+          {decided && (
+            <div className="mt-5">
+              <Banner tone="rose" title="Applicant marked Not proceeding">
+                {application.decided_at
+                  ? `Decision confirmed on ${new Date(application.decided_at).toLocaleString("en-GB")}.`
+                  : "Decision recorded."}
+                {application.candidate_notified ? " Candidate notified." : ""}
+              </Banner>
+            </div>
+          )}
 
           <hr className="mt-6 border-[#EEF2F6]" />
 
@@ -88,16 +162,21 @@ export function ApplicationDecision({ applicant }: { applicant: Applicant }) {
             >
               Close
             </Link>
-            <Link
-              href="/applicants"
-              className="inline-flex h-12 items-center rounded-xl bg-[#156374] px-8 text-sm font-semibold text-white transition-colors hover:bg-[#0f4d5a]"
+            <button
+              type="button"
+              disabled={saving || !reason.trim()}
+              onClick={() => void send()}
+              className="inline-flex h-12 items-center rounded-xl bg-[#156374] px-8 text-sm font-semibold text-white transition-colors hover:bg-[#0f4d5a] disabled:opacity-60"
             >
-              Send
-            </Link>
+              {saving ? "Saving…" : decided ? "Update decision" : "Send"}
+            </button>
           </div>
         </section>
 
-        <ContextCard applicant={applicant} stageLine="Current stage: Not proceeding" />
+        <ContextCard
+          applicant={applicant}
+          stageLine={`Current stage: ${application.stage_label}`}
+        />
       </div>
     </div>
   );

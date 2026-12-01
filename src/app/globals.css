@@ -71,3 +71,49 @@
 @utility app-card {
   @apply rounded-2xl border border-[#EEF2F6] bg-white;
 }
+
+/* CKEditor: match the dashboard's rounded, bordered controls. */
+.ck-amdari .ck.ck-toolbar {
+  border: 0;
+  border-bottom: 1px solid #e6edef;
+  background: #fafcfc;
+}
+.ck-amdari .ck.ck-editor__main > .ck-editor__editable {
+  border: 0;
+  min-height: 14rem;
+}
+.ck-amdari .ck.ck-editor__editable.ck-focused {
+  box-shadow: none;
+}
+
+/* Rendered WYSIWYG output; the editor's own styles are not loaded here. */
+.rich-text :where(h1, h2, h3, h4) {
+  font-family: "Clash Display", sans-serif;
+  font-weight: 600;
+  color: #092a31;
+  margin-block: 1.25rem 0.5rem;
+}
+.rich-text h1 { font-size: 1.5rem; }
+.rich-text h2 { font-size: 1.25rem; }
+.rich-text h3 { font-size: 1.05rem; }
+.rich-text p { margin-block: 0.75rem; }
+.rich-text :where(ul, ol) {
+  margin-block: 0.75rem;
+  padding-inline-start: 1.5rem;
+}
+.rich-text ul { list-style: disc; }
+.rich-text ol { list-style: decimal; }
+.rich-text li { margin-block: 0.25rem; }
+.rich-text a {
+  color: #156374;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.rich-text strong { color: #092a31; font-weight: 600; }
+.rich-text blockquote {
+  border-inline-start: 3px solid #e6edef;
+  padding-inline-start: 1rem;
+  color: #64748b;
+}
+.rich-text :where(h1, h2, h3, h4):first-child { margin-block-start: 0; }
+.rich-text p:first-child { margin-block-start: 0; }

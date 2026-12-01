@@ -113,3 +113,27 @@ export function errorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message) return error.message;
   return fallback;
 }
+
+/**
+ * Laravel's 422 body, flattened to one message per field, so a form can show
+ * the API's own validation next to the input that caused it.
+ */
+export function fieldErrors(error: unknown): Record<string, string> {
+  if (!(error instanceof ApiError) || error.status !== 422) return {};
+
+  const body = error.data;
+  if (!body || typeof body !== "object") return {};
+
+  const errors = (body as Record<string, unknown>).errors;
+  if (!errors || typeof errors !== "object") return {};
+
+  const flattened: Record<string, string> = {};
+  for (const [field, messages] of Object.entries(errors as Record<string, unknown>)) {
+    if (Array.isArray(messages) && typeof messages[0] === "string") {
+      flattened[field] = messages[0];
+    } else if (typeof messages === "string") {
+      flattened[field] = messages;
+    }
+  }
+  return flattened;
+}

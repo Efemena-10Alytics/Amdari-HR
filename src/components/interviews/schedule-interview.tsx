@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, ChevronDown, Info } from "lucide-react";
+import { ArrowLeft, Check, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   CANDIDATES,
@@ -14,6 +14,7 @@ import {
   SCHEDULE_ROLES,
   TIMEZONES,
 } from "./data";
+import { SelectDropdown } from "@/components/ui/select-dropdown";
 
 function Field({ id, label, children }: { id?: string; label: string; children: React.ReactNode }) {
   return (
@@ -55,22 +56,13 @@ function SelectInput({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="relative">
-      <select
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={cn(CONTROL, "appearance-none pr-10")}
-      >
-        {options.map((option) => (
-          <option key={option}>{option}</option>
-        ))}
-      </select>
-      <ChevronDown
-        className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-[#092A31]"
-        aria-hidden
-      />
-    </div>
+    <SelectDropdown
+      id={id}
+      options={options}
+      value={value}
+      onChange={onChange}
+      triggerClassName="h-13 border-0 bg-[#F7F9FA]"
+    />
   );
 }
 

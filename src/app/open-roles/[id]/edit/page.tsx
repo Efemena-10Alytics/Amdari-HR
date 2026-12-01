@@ -1,21 +1,19 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { ROLES, findRole } from "@/components/open-roles/data";
+"use client";
+
+import { use } from "react";
+import { JobLoader } from "@/components/loaders";
 import { EditRole } from "@/components/open-roles/edit-role";
+import { toRole } from "@/features/jobs/adapters";
 
-type EditRolePageProps = { params: Promise<{ id: string }> };
+type PageProps = { params: Promise<{ id: string }> };
 
-export const metadata: Metadata = { title: "Edit role | Amdari Recruitment" };
+/** Edit a role; the form PATCHes back to /hr/manage/jobs/{slug}. */
+export default function Page({ params }: PageProps) {
+  const { id } = use(params);
 
-export function generateStaticParams() {
-  return ROLES.map((role) => ({ id: role.id }));
-}
-
-export default async function EditRolePage({ params }: EditRolePageProps) {
-  const { id } = await params;
-  const role = findRole(id);
-
-  if (!role) notFound();
-
-  return <EditRole role={role} />;
+  return (
+    <JobLoader id={id}>
+      {(job, reload) => <EditRole role={toRole(job)} job={job} onSaved={reload} />}
+    </JobLoader>
+  );
 }

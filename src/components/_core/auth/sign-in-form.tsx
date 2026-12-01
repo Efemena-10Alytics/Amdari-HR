@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -11,7 +11,7 @@ import { AuthCard, ErrorAlert, PasswordField, SubmitButton, TextField } from "./
 export default function SignInForm({ className }: { className?: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { signIn } = useAuth();
+  const { signIn, status } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -24,6 +24,12 @@ export default function SignInForm({ className }: { className?: string }) {
   const redirectTo = requested && requested.startsWith("/") && !requested.startsWith("//")
     ? requested
     : "/";
+
+  // Declarative, so arriving here with a live session (or finishing a sign-in
+  // whose imperative navigation was overtaken) still lands on the dashboard.
+  useEffect(() => {
+    if (status === "authenticated") router.replace(redirectTo);
+  }, [status, redirectTo, router]);
 
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault();

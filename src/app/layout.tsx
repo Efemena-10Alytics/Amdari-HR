@@ -3,6 +3,7 @@ import "@fontsource-variable/sora";
 import "./globals.css";
 import { AppShell } from "@/components/app-shell";
 import { AuthProvider } from "@/features/auth/auth-context";
+import { ToastProvider } from "@/components/ui/toast";
 
 export const metadata: Metadata = {
   title: "Amdari Recruitment",
@@ -12,10 +13,17 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className="bg-[#F6F9F9]">
-        <AuthProvider>
-          <AppShell>{children}</AppShell>
-        </AuthProvider>
+      {/*
+        Browser extensions (Grammarly and friends) add attributes to <body>
+        before React hydrates, which otherwise reports a mismatch. This only
+        relaxes attribute checking on this element, not on anything inside it.
+      */}
+      <body className="bg-[#F6F9F9]" suppressHydrationWarning>
+        <ToastProvider>
+          <AuthProvider>
+            <AppShell>{children}</AppShell>
+          </AuthProvider>
+        </ToastProvider>
       </body>
     </html>
   );

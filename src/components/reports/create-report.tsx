@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check, ChevronDown, Info } from "lucide-react";
+import { Check, Info } from "lucide-react";
 import { PREVIEW_SOURCES, REPORT_ID, REPORT_NAME } from "./data";
+import { SelectDropdown } from "@/components/ui/select-dropdown";
 
 const METRICS = [
   "Application count and current pipeline stage",
@@ -129,22 +130,13 @@ export function CreateReport() {
                 <label htmlFor="role-filter" className="mb-1.5 block text-sm text-[#092A31]">
                   Role filter
                 </label>
-                <div className="relative">
-                  <select
-                    id="role-filter"
-                    value={roleFilter}
-                    onChange={(event) => setRoleFilter(event.target.value)}
-                    className="h-12 w-full appearance-none rounded-xl bg-[#F7F9FA] pr-10 pl-4 text-sm text-[#092A31] outline-none focus:ring-1 focus:ring-[#156374]"
-                  >
-                    {ROLE_FILTERS.map((option) => (
-                      <option key={option}>{option}</option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-[#092A31]"
-                    aria-hidden
-                  />
-                </div>
+                <SelectDropdown
+                  id="role-filter"
+                  options={ROLE_FILTERS}
+                  value={roleFilter}
+                  onChange={setRoleFilter}
+                  triggerClassName="border-0 bg-[#F7F9FA]"
+                />
               </div>
             </div>
           </section>

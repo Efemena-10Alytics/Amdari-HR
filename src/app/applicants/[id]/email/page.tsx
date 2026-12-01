@@ -1,21 +1,19 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { APPLICANTS, findApplicant } from "@/components/applicants/data";
+"use client";
+
+import { use } from "react";
+import { ApplicationLoader } from "@/components/loaders";
 import { EmailApplicant } from "@/components/applicants/email-applicant";
+import { toApplicant } from "@/features/jobs/adapters";
 
 type PageProps = { params: Promise<{ id: string }> };
 
-export const metadata: Metadata = { title: "Email applicant | Amdari Recruitment" };
+/** Email an applicant. */
+export default function Page({ params }: PageProps) {
+  const { id } = use(params);
 
-export function generateStaticParams() {
-  return APPLICANTS.map((applicant) => ({ id: applicant.id }));
-}
-
-export default async function Page({ params }: PageProps) {
-  const { id } = await params;
-  const applicant = findApplicant(id);
-
-  if (!applicant) notFound();
-
-  return <EmailApplicant applicant={applicant} />;
+  return (
+    <ApplicationLoader id={id}>
+      {(application) => <EmailApplicant applicant={toApplicant(application)} />}
+    </ApplicationLoader>
+  );
 }

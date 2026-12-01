@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
-import { Check, ChevronDown, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SIGNED_IN, type Applicant, type Stage } from "./data";
+import { SelectDropdown } from "@/components/ui/select-dropdown";
 
 const STAGE_STYLE: Record<Stage, string> = {
   New: "bg-[#E8EFF1] text-[#0C3640]",
@@ -126,22 +127,13 @@ export function SelectInput({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="relative">
-      <select
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cn(CONTROL, "appearance-none pr-10")}
-      >
-        {options.map((option) => (
-          <option key={option}>{option}</option>
-        ))}
-      </select>
-      <ChevronDown
-        className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-[#092A31]"
-        aria-hidden
-      />
-    </div>
+    <SelectDropdown
+      id={id}
+      options={options}
+      value={value}
+      onChange={onChange}
+      triggerClassName="h-13 border-0 bg-[#F7F9FA]"
+    />
   );
 }
 

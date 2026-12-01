@@ -2,21 +2,67 @@
 
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
+import { errorMessage } from "@/lib/api";
+import { useAuth } from "@/features/auth/auth-context";
+import { moveApplicationStage } from "@/features/jobs/hr-jobs-api";
+import type { ApplicationStage } from "@/features/jobs/types";
 import { STAGE_NOTE, STAGE_OPTIONS, type Applicant, type Stage } from "./data";
 import { Banner, Dialog, Field, SelectInput, StagePill, TextArea } from "./ui";
+import { useToast } from "@/components/ui/toast";
+
+/** The API stores snake_case stages; the UI shows their labels. */
+const STAGE_VALUE: Record<Stage, ApplicationStage> = {
+  New: "new",
+  Screening: "screening",
+  Interview: "interview",
+  "Offer sent": "offer_sent",
+  "Not proceeding": "not_proceeding",
+};
 
 export function StageModal({
   applicant,
+  applicationId,
   open,
   onClose,
+  onSaved,
 }: {
   applicant: Applicant;
+  applicationId: number;
   open: boolean;
   onClose: () => void;
+  onSaved: () => void;
 }) {
+  const { token } = useAuth();
+  const toast = useToast();
   const nextStage = STAGE_OPTIONS[Math.min(STAGE_OPTIONS.indexOf(applicant.stage) + 1, 3)];
   const [stage, setStage] = useState<Stage>(nextStage);
   const [note, setNote] = useState(STAGE_NOTE);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+
+  const save = async () => {
+    if (!token) {
+      const message = "Your session has expired. Sign in again to save.";
+      setSaveError(message);
+      toast.error("Not signed in", message);
+      return;
+    }
+
+    setSaving(true);
+    setSaveError("");
+
+    try {
+      await moveApplicationStage(token, applicationId, STAGE_VALUE[stage], note.trim() || undefined);
+      onSaved();
+      toast.success("Stage updated", `${applicant.name} moved to ${stage}.`);
+      onClose();
+    } catch (error) {
+      const message = errorMessage(error, "We could not update the stage.");
+      setSaveError(message);
+      toast.error("Could not update stage", message);
+      setSaving(false);
+    }
+  };
 
   return (
     <Dialog open={open} onClose={onClose} label="Stage updated">
@@ -51,10 +97,15 @@ export function StageModal({
         </Field>
       </div>
 
+      {saveError && (
+        <p role="alert" className="mt-4 text-sm font-medium text-[#C0392B]">
+          {saveError}
+        </p>
+      )}
+
       <div className="mt-5">
-        <Banner tone="green" title={`Moved to ${stage}`}>
-          Saved by {applicant.managedBy} · 19 Oct 2026, 09:30 WAT. Activity log updated; no
-          candidate email sent.
+        <Banner tone="green" title={`Moving to ${stage}`}>
+          The activity log records the change. No candidate email is sent.
         </Banner>
       </div>
 
@@ -70,10 +121,11 @@ export function StageModal({
         </button>
         <button
           type="button"
-          onClick={onClose}
-          className="inline-flex h-12 items-center rounded-xl bg-[#156374] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#0f4d5a]"
+          disabled={saving}
+          onClick={() => void save()}
+          className="inline-flex h-12 items-center rounded-xl bg-[#156374] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#0f4d5a] disabled:opacity-60"
         >
-          Back to profile
+          {saving ? "Saving…" : "Save stage"}
         </button>
       </div>
     </Dialog>

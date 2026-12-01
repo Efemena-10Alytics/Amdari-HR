@@ -2,6 +2,8 @@
 
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SelectDropdown } from "@/components/ui/select-dropdown";
+export { DateInput } from "@/components/ui/date-input";
 
 const CONTROL =
   "h-12 w-full rounded-xl border border-[#E6EDEF] bg-white px-4 text-sm text-[#092A31] outline-none placeholder:text-[#94A3B8] focus:border-[#156374]";
@@ -64,25 +66,13 @@ export function SelectInput({
   placeholder?: string;
 }) {
   return (
-    <div className="relative">
-      <select
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cn(CONTROL, "appearance-none pr-10", value ? "" : "text-[#94A3B8]")}
-      >
-        <option value="">{placeholder}</option>
-        {options.map((option) => (
-          <option key={option} value={option} className="text-[#092A31]">
-            {option}
-          </option>
-        ))}
-      </select>
-      <ChevronDown
-        className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-[#092A31]"
-        aria-hidden
-      />
-    </div>
+    <SelectDropdown
+      id={id}
+      options={options}
+      value={value}
+      onChange={onChange}
+      placeholder={placeholder}
+    />
   );
 }
 

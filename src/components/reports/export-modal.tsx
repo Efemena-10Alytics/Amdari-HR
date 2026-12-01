@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, ChevronDown, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { EXPORT_FORMATS, EXPORT_INCLUSIONS, EXPORT_SCOPES, REPORT_NAME } from "./data";
+import { SelectDropdown } from "@/components/ui/select-dropdown";
 
 function Select({
   id,
@@ -22,22 +23,7 @@ function Select({
       <label htmlFor={id} className="mb-1.5 block text-sm text-[#092A31]">
         {label}
       </label>
-      <div className="relative">
-        <select
-          id={id}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          className="h-12 w-full appearance-none rounded-xl border border-[#E6EDEF] bg-white pr-10 pl-4 text-sm text-[#092A31] outline-none focus:border-[#156374]"
-        >
-          {options.map((option) => (
-            <option key={option}>{option}</option>
-          ))}
-        </select>
-        <ChevronDown
-          className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-[#092A31]"
-          aria-hidden
-        />
-      </div>
+      <SelectDropdown id={id} options={options} value={value} onChange={onChange} />
     </div>
   );
 }
