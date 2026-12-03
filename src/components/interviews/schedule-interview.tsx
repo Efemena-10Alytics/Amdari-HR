@@ -1,20 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Info } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
-import {
-  CANDIDATES,
-  DURATIONS,
-  INTERVIEW_TYPES,
-  LOCATION_TYPES,
-  PANELS,
-  PANEL_AVAILABILITY,
-  SCHEDULE_ROLES,
-  TIMEZONES,
-} from "./data";
+import { errorMessage, fieldErrors } from "@/lib/api";
+import { DateInput } from "@/components/ui/date-input";
 import { SelectDropdown } from "@/components/ui/select-dropdown";
+import { useToast } from "@/components/ui/toast";
+import { useAuth } from "@/features/auth/auth-context";
+import { createInterview, getInterviewMeta } from "@/features/interviews/interviews-api";
+import { useApiResource } from "@/features/use-api-resource";
+
+const CONTROL =
+  "h-13 w-full rounded-xl bg-[#F7F9FA] px-4 text-sm text-[#092A31] outline-none focus:ring-1 focus:ring-[#156374]";
 
 function Field({ id, label, children }: { id?: string; label: string; children: React.ReactNode }) {
   return (
@@ -24,45 +24,6 @@ function Field({ id, label, children }: { id?: string; label: string; children: 
       </label>
       {children}
     </div>
-  );
-}
-
-const CONTROL =
-  "h-13 w-full rounded-xl bg-[#F7F9FA] px-4 text-sm text-[#092A31] outline-none focus:ring-1 focus:ring-[#156374]";
-
-function TextInput({
-  id,
-  value,
-  onChange,
-}: {
-  id: string;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <input id={id} value={value} onChange={(e) => onChange(e.target.value)} className={CONTROL} />
-  );
-}
-
-function SelectInput({
-  id,
-  options,
-  value,
-  onChange,
-}: {
-  id: string;
-  options: string[];
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <SelectDropdown
-      id={id}
-      options={options}
-      value={value}
-      onChange={onChange}
-      triggerClassName="h-13 border-0 bg-[#F7F9FA]"
-    />
   );
 }
 
@@ -97,29 +58,118 @@ function CheckRow({
   );
 }
 
-export function ScheduleInterview() {
+function ScheduleForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { token } = useAuth();
+  const toast = useToast();
+
+  // Arriving from an applicant's profile preselects them.
+  const applicantParam = searchParams.get("applicant");
+
+  const loadMeta = useCallback(() => {
+    if (!token) return Promise.reject(new Error("Not signed in"));
+    return getInterviewMeta(token);
+  }, [token]);
+
+  const meta = useApiResource(token ? loadMeta : null, "We could not load the options.");
+  const candidates = meta.data?.candidates ?? [];
+  const panel = meta.data?.panel ?? [];
+
+  const preselected = applicantParam
+    ? candidates.find((c) => String(c.id) === applicantParam)
+    : undefined;
+
   const [form, setForm] = useState({
-    candidate: CANDIDATES[0],
-    role: SCHEDULE_ROLES[0],
-    type: INTERVIEW_TYPES[0],
-    duration: DURATIONS[0],
-    panel: PANELS[0],
-    timezone: TIMEZONES[0],
-    date: "Wednesday, 21 Oct 2026",
-    startTime: "09:00",
-    locationType: LOCATION_TYPES[0],
-    endTime: "09:30 WAT",
-    meetingLink: "meet.google.com/amd-adao-021",
-    message:
-      "Hi Adaora, we look forward to discussing your experience and the Data Analysis Associate opportunity. Please join using the Google Meet link. The conversation will take 30 minutes.",
+    candidate: "",
+    kind: "",
+    date: "",
+    time: "10:00",
+    duration: "30",
+    timezone: "",
+    locationType: "",
+    meetingLink: "",
+    message: "",
     emailInvite: true,
     remind: true,
   });
+  const [panelIds, setPanelIds] = useState<number[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   const set =
     <K extends keyof typeof form>(key: K) =>
     (value: (typeof form)[K]) =>
       setForm((current) => ({ ...current, [key]: value }));
+
+  // The link's applicant wins until someone picks a different one.
+  const candidateName = form.candidate || preselected?.name || "";
+  const candidateId = candidates.find((c) => c.name === candidateName)?.id;
+  const candidateRole = candidates.find((c) => c.id === candidateId)?.role;
+
+  const kind = form.kind || meta.data?.kinds[0] || "";
+  const timezone = form.timezone || meta.data?.timezones[0] || "";
+  const locationType = form.locationType || meta.data?.location_types[0] || "";
+
+  const togglePanel = (id: number) =>
+    setPanelIds((current) =>
+      current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
+    );
+
+  const submit = async () => {
+    if (!token) {
+      const message = "Your session has expired. Sign in again to schedule.";
+      setFormError(message);
+      toast.error("Not signed in", message);
+      return;
+    }
+
+    if (!candidateId) {
+      setFormError("Choose the applicant this interview is for.");
+      return;
+    }
+    if (!form.date) {
+      setFormError("Pick a date for the interview.");
+      return;
+    }
+
+    setSaving(true);
+    setFormError("");
+    setErrors({});
+
+    try {
+      const created = await createInterview(token, {
+        hr_job_application_id: candidateId,
+        kind,
+        scheduled_at: `${form.date} ${form.time || "10:00"}:00`,
+        duration_minutes: Number(form.duration) || 30,
+        timezone,
+        location_type: locationType,
+        meeting_link: form.meetingLink.trim() || null,
+        panel: panelIds,
+        message: form.message.trim() || null,
+        email_invite: form.emailInvite,
+        send_reminder: form.remind,
+      });
+
+      toast.success(
+        "Interview scheduled",
+        `${created.applicant?.full_name ?? "The candidate"} is booked for ${kind.toLowerCase()}.`,
+      );
+      router.push(`/interviews/${created.id}`);
+    } catch (error) {
+      const byField = fieldErrors(error);
+      setErrors(byField);
+      const message =
+        Object.keys(byField).length > 0
+          ? "Please correct the highlighted fields."
+          : errorMessage(error, "We could not schedule this interview.");
+      setFormError(message);
+      toast.error("Could not schedule interview", message);
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="min-w-0 px-4 py-8 lg:px-8">
@@ -138,126 +188,140 @@ export function ScheduleInterview() {
         Bring the right people together for the next conversation.
       </p>
 
-      <div className="mt-6 flex items-start gap-3 rounded-xl bg-[#ECFBF1] p-4">
-        <Check className="mt-0.5 size-4 shrink-0 text-[#1F7A4A]" aria-hidden />
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-[#092A31]">
-            Interview scheduled for Adaora Okafor
-          </p>
-          <p className="mt-0.5 text-sm text-[#475569]">
-            21 Oct 2026, 09:00–09:30 WAT. Calendar invitations sent to Adaora and Zainab
-            Akinfenwa.
-          </p>
-        </div>
-      </div>
+      {meta.status === "idle" && (
+        <p className="mt-6 text-sm text-[#64748B]">
+          Sign in as HR personnel to schedule an interview.{" "}
+          <Link href="/auth/sign-in" className="font-semibold text-[#156374]">
+            Sign in
+          </Link>
+          .
+        </p>
+      )}
 
       <div className="mt-6 grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <div className="flex min-w-0 flex-col gap-5">
-          {/* Candidate & interview */}
           <section className="app-card p-6">
             <h2 className="font-clash-display text-2xl font-semibold text-[#092A31]">
               Candidate &amp; interview
             </h2>
-            <p className="mt-1 text-sm text-[#64748B]">Scheduled details</p>
+            <p className="mt-1 text-sm text-[#64748B]">
+              {preselected
+                ? `Preselected from ${preselected.name}'s profile.`
+                : "Who you are meeting and what kind of conversation it is."}
+            </p>
 
             <div className="mt-6 flex flex-col gap-5">
               <Field id="candidate" label="Candidate *">
-                <SelectInput
+                <SelectDropdown
                   id="candidate"
-                  options={CANDIDATES}
-                  value={form.candidate}
+                  options={candidates.map((c) => c.name)}
+                  value={candidateName}
                   onChange={set("candidate")}
+                  placeholder={
+                    meta.status === "loading" ? "Loading candidates…" : "Select a candidate"
+                  }
+                  triggerClassName="h-13 border-0 bg-[#F7F9FA]"
                 />
+                {candidateRole && (
+                  <p className="mt-1.5 text-sm text-[#64748B]">Applying for {candidateRole}</p>
+                )}
               </Field>
-              <Field id="role" label="Role *">
-                <SelectInput
-                  id="role"
-                  options={SCHEDULE_ROLES}
-                  value={form.role}
-                  onChange={set("role")}
+
+              <Field id="kind" label="Interview type *">
+                <SelectDropdown
+                  id="kind"
+                  options={meta.data?.kinds ?? []}
+                  value={kind}
+                  onChange={set("kind")}
+                  triggerClassName="h-13 border-0 bg-[#F7F9FA]"
                 />
               </Field>
 
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                <Field id="type" label="Interview type *">
-                  <TextInput id="type" value={form.type} onChange={set("type")} />
-                </Field>
-                <Field id="duration" label="Duration *">
-                  <TextInput id="duration" value={form.duration} onChange={set("duration")} />
-                </Field>
+              <div>
+                <p className="mb-1.5 text-sm text-[#092A31]">Panel</p>
+                <div className="flex flex-col gap-3 rounded-xl bg-[#F7F9FA] p-4">
+                  {panel.length === 0 && (
+                    <p className="text-sm text-[#94A3B8]">No staff available to pick from.</p>
+                  )}
+                  {panel.map((person) => (
+                    <CheckRow
+                      key={person.id}
+                      label={`${person.name}${person.jobTitle ? ` · ${person.jobTitle}` : ""}`}
+                      checked={panelIds.includes(person.id)}
+                      onChange={() => togglePanel(person.id)}
+                    />
+                  ))}
+                </div>
               </div>
-
-              <Field id="panel" label="Panel *">
-                <SelectInput
-                  id="panel"
-                  options={PANELS}
-                  value={form.panel}
-                  onChange={set("panel")}
-                />
-              </Field>
             </div>
           </section>
 
-          {/* Date, time & location */}
           <section className="app-card p-6">
             <h2 className="font-clash-display text-2xl font-semibold text-[#092A31]">
               Date, time &amp; location
             </h2>
 
             <div className="mt-6 flex flex-col gap-5">
-              <Field id="timezone" label="Timezone *">
-                <SelectInput
-                  id="timezone"
-                  options={TIMEZONES}
-                  value={form.timezone}
-                  onChange={set("timezone")}
-                />
-              </Field>
-
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <Field id="date" label="Interview date *">
-                  <TextInput id="date" value={form.date} onChange={set("date")} />
-                </Field>
-                <Field id="start-time" label="Start time *">
-                  <TextInput
-                    id="start-time"
-                    value={form.startTime}
-                    onChange={set("startTime")}
+                  <DateInput
+                    id="date"
+                    value={form.date}
+                    onChange={set("date")}
+                    className="h-13 border-0 bg-[#F7F9FA]"
                   />
                 </Field>
-                <Field id="location-type" label="Location type *">
-                  <TextInput
-                    id="location-type"
-                    value={form.locationType}
-                    onChange={set("locationType")}
+                <Field id="time" label="Start time *">
+                  <input
+                    id="time"
+                    type="time"
+                    value={form.time}
+                    onChange={(e) => set("time")(e.target.value)}
+                    className={CONTROL}
                   />
                 </Field>
-                <Field id="end-time" label="End time">
-                  <TextInput id="end-time" value={form.endTime} onChange={set("endTime")} />
+                <Field id="duration" label="Duration (minutes) *">
+                  <SelectDropdown
+                    id="duration"
+                    options={(meta.data?.durations ?? [30]).map(String)}
+                    value={form.duration}
+                    onChange={set("duration")}
+                    triggerClassName="h-13 border-0 bg-[#F7F9FA]"
+                  />
+                </Field>
+                <Field id="timezone" label="Timezone">
+                  <SelectDropdown
+                    id="timezone"
+                    options={meta.data?.timezones ?? []}
+                    value={timezone}
+                    onChange={set("timezone")}
+                    triggerClassName="h-13 border-0 bg-[#F7F9FA]"
+                  />
                 </Field>
               </div>
 
-              <Field id="meeting-link" label="Meeting link">
-                <TextInput
-                  id="meeting-link"
-                  value={form.meetingLink}
-                  onChange={set("meetingLink")}
+              <Field id="location-type" label="Location type">
+                <SelectDropdown
+                  id="location-type"
+                  options={meta.data?.location_types ?? []}
+                  value={locationType}
+                  onChange={set("locationType")}
+                  triggerClassName="h-13 border-0 bg-[#F7F9FA]"
                 />
               </Field>
-            </div>
 
-            <div className="mt-5 flex items-start gap-3 rounded-xl bg-[#ECFBF1] p-4">
-              <Check className="mt-0.5 size-4 shrink-0 text-[#1F7A4A]" aria-hidden />
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-[#092A31]">No panel conflicts</p>
-                <p className="mt-0.5 text-sm text-[#475569]">
-                  Zainab is available 09:00–10:00 WAT; Adaora confirmed availability by email.
-                </p>
-              </div>
+              <Field id="meeting-link" label="Meeting link">
+                <input
+                  id="meeting-link"
+                  value={form.meetingLink}
+                  onChange={(e) => set("meetingLink")(e.target.value)}
+                  placeholder="meet.google.com/…"
+                  className={CONTROL}
+                />
+              </Field>
             </div>
           </section>
 
-          {/* Invitation */}
           <section className="app-card p-6">
             <h2 className="font-clash-display text-2xl font-semibold text-[#092A31]">
               Invitation &amp; notifications
@@ -272,6 +336,7 @@ export function ScheduleInterview() {
                 rows={4}
                 value={form.message}
                 onChange={(e) => set("message")(e.target.value)}
+                placeholder="A short note that goes out with the invitation."
                 className="w-full resize-y rounded-xl bg-[#F7F9FA] px-4 py-3 text-sm leading-relaxed text-[#092A31] outline-none focus:ring-1 focus:ring-[#156374]"
               />
             </div>
@@ -288,86 +353,83 @@ export function ScheduleInterview() {
                 onChange={set("remind")}
               />
             </div>
-          </section>
-        </div>
 
-        {/* Right rail */}
-        <div className="flex min-w-0 flex-col gap-5">
-          <section className="app-card p-6">
-            <h2 className="font-clash-display text-2xl font-semibold text-[#092A31]">
-              Interview summary
-            </h2>
-
-            <div className="mt-5 flex items-center gap-3">
-              <span
-                aria-hidden
-                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#E8EFF1] text-xs font-semibold text-[#156374]"
-              >
-                AO
-              </span>
-              <div className="min-w-0">
-                <p className="truncate font-semibold text-[#092A31]">Adaora Okafor</p>
-                <p className="truncate text-sm text-[#64748B]">Data Analysis Associate</p>
-              </div>
-            </div>
-
-            <span className="mt-4 inline-flex h-7 items-center rounded-full bg-[#DCF5E4] px-3 text-xs font-medium text-[#1F7A4A]">
-              Scheduled
-            </span>
-
-            <p className="mt-5 font-semibold text-[#092A31]">Wednesday, 21 October</p>
-            <p className="mt-3 text-sm leading-relaxed text-[#475569]">
-              09:00–09:30 WAT Screening conversation · Google Meet
-            </p>
-            <p className="mt-4 text-sm leading-relaxed text-[#475569]">
-              Stage: Screening · Host: Zainab Akinfenwa
-            </p>
-          </section>
-
-          <section className="app-card p-6">
-            <h2 className="font-clash-display text-2xl font-semibold text-[#092A31]">
-              Panel availability
-            </h2>
-            <p className="mt-4 text-sm text-[#64748B]">Wednesday, 21 Oct · WAT</p>
-
-            <div className="mt-4 flex flex-col gap-3">
-              {PANEL_AVAILABILITY.map((slot) =>
-                slot.state === "Selected" ? (
-                  <div key={slot.slot} className="flex items-start gap-3 rounded-xl bg-[#EEF3F4] p-4">
-                    <Info className="mt-0.5 size-4 shrink-0 text-[#156374]" aria-hidden />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#092A31]">
-                        {slot.slot} · {slot.state}
-                      </p>
-                      <p className="mt-0.5 text-sm text-[#475569]">{slot.note}</p>
-                    </div>
-                  </div>
-                ) : (
-                  <p key={slot.slot} className="text-sm text-[#475569]">
-                    {slot.slot} · {slot.state}
-                  </p>
-                ),
-              )}
-            </div>
-
-            <p className="mt-5 text-sm leading-relaxed text-[#64748B]">
-              Availability checked before invitations were sent.
+            <p className="mt-4 text-xs text-[#94A3B8]">
+              These preferences are saved with the interview. Sending is not wired up yet.
             </p>
           </section>
         </div>
-      </div>
 
-      <hr className="mt-8 border-[#EEF2F6]" />
+        <div className="flex min-w-0 flex-col gap-5 xl:sticky xl:top-6">
+          <section className="app-card p-6">
+            <h2 className="font-clash-display text-2xl font-semibold text-[#092A31]">Summary</h2>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 py-5">
-        <p className="text-sm text-[#64748B]">✓ All changes saved · 19 Oct 2026</p>
-        <Link
-          href="/interviews"
-          className="inline-flex h-12 items-center rounded-xl bg-[#156374] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#0f4d5a]"
-        >
-          Back to interviews
-        </Link>
+            <div className="mt-5 flex flex-col gap-3 text-sm">
+              {[
+                ["Candidate", candidateName || "Not chosen"],
+                ["Role", candidateRole ?? "—"],
+                ["Type", kind || "—"],
+                ["When", form.date ? `${form.date} at ${form.time}` : "Not chosen"],
+                ["Duration", `${form.duration} minutes`],
+                ["Where", locationType || "—"],
+                [
+                  "Panel",
+                  panelIds.length
+                    ? panel
+                        .filter((p) => panelIds.includes(p.id))
+                        .map((p) => p.name)
+                        .join(", ")
+                    : "Nobody yet",
+                ],
+              ].map(([label, value]) => (
+                <div key={label} className="flex items-baseline justify-between gap-3">
+                  <span className="shrink-0 text-[#64748B]">{label}</span>
+                  <span className="truncate text-right font-semibold text-[#092A31]">
+                    {value}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {formError && (
+              <p role="alert" className="mt-5 text-sm font-medium text-[#C0392B]">
+                {formError}
+                {Object.keys(errors).length > 0 && (
+                  <span className="mt-1 block font-normal">
+                    {Object.entries(errors)
+                      .map(([field, message]) => `${field}: ${message}`)
+                      .join(" · ")}
+                  </span>
+                )}
+              </p>
+            )}
+
+            <button
+              type="button"
+              disabled={saving || meta.status === "idle"}
+              onClick={() => void submit()}
+              className="mt-5 inline-flex h-12 w-full items-center justify-center rounded-xl bg-[#156374] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#0f4d5a] disabled:opacity-60"
+            >
+              {saving ? "Scheduling…" : "Schedule interview"}
+            </button>
+
+            <p className="mt-3 text-xs leading-relaxed text-[#94A3B8]">
+              Scheduling moves the applicant into the Interview stage.
+            </p>
+          </section>
+        </div>
       </div>
     </div>
+  );
+}
+
+export function ScheduleInterview() {
+  // useSearchParams needs a boundary; the page is otherwise a static shell.
+  return (
+    <Suspense
+      fallback={<div className="px-4 py-8 text-sm text-[#64748B] lg:px-8">Loading…</div>}
+    >
+      <ScheduleForm />
+    </Suspense>
   );
 }

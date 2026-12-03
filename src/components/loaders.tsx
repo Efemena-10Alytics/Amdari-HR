@@ -5,6 +5,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useAuth } from "@/features/auth/auth-context";
 import { getApplication, getJob } from "@/features/jobs/hr-jobs-api";
+import { getInterview } from "@/features/interviews/interviews-api";
+import type { Interview } from "@/features/interviews/types";
 import type { HrApplication, HrJob } from "@/features/jobs/types";
 import { useApiResource } from "@/features/use-api-resource";
 
@@ -94,6 +96,33 @@ export function ApplicationLoader({
   if (status === "idle") return <SignedOut />;
   if (status === "error") return <Failed message={error} />;
   if (!data) return <Pending what="applicant" />;
+
+  return <>{children(data, reload)}</>;
+}
+
+/** Fetches one interview by id and hands it to the screen. */
+export function InterviewLoader({
+  id,
+  children,
+}: {
+  id: string;
+  children: (interview: Interview, reload: () => void) => ReactNode;
+}) {
+  const { token } = useAuth();
+
+  const load = useCallback(() => {
+    if (!token) return Promise.reject(new Error("Not signed in"));
+    return getInterview(token, id);
+  }, [token, id]);
+
+  const { status, data, error, reload } = useApiResource(
+    token ? load : null,
+    "We could not load this interview.",
+  );
+
+  if (status === "idle") return <SignedOut />;
+  if (status === "error") return <Failed message={error} />;
+  if (!data) return <Pending what="interview" />;
 
   return <>{children(data, reload)}</>;
 }

@@ -1,411 +1,484 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, X } from "lucide-react";
-import { Banner, CheckRow, ContextCard, SelectRow } from "@/components/hiring-team/ui";
-import { RECOMMENDATIONS, type Interview } from "./data";
+import { useRouter } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { errorMessage, fieldErrors } from "@/lib/api";
+import { DateInput } from "@/components/ui/date-input";
+import { SelectDropdown } from "@/components/ui/select-dropdown";
+import { useToast } from "@/components/ui/toast";
+import { useAuth } from "@/features/auth/auth-context";
+import {
+  cancelInterview,
+  submitScorecard,
+  updateInterview,
+} from "@/features/interviews/interviews-api";
+import type { Interview } from "@/features/interviews/types";
 
+const CONTROL =
+  "h-13 w-full rounded-xl bg-[#F7F9FA] px-4 text-sm text-[#092A31] outline-none focus:ring-1 focus:ring-[#156374]";
+
+const RECOMMENDATIONS = ["Strong hire", "Hire", "No decision", "Do not hire"];
+
+function moment(value: string | null): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString("en-GB", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+}
+
+/** Shared frame: back link, heading, the form, and the context rail. */
 function Shell({
+  interview,
   title,
   subtitle,
   children,
-  context,
 }: {
+  interview: Interview;
   title: string;
   subtitle: string;
-  children: React.ReactNode;
-  context: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <div className="min-w-0 px-4 py-8 lg:px-8">
       <Link
-        href="/interviews"
+        href={`/interviews/${interview.id}`}
         className="inline-flex items-center gap-2 text-sm text-[#475569] transition-opacity hover:opacity-80"
       >
         <ArrowLeft className="size-4" aria-hidden />
-        Back to interviews
+        Back to interview
       </Link>
 
       <h1 className="mt-5 font-clash-display text-4xl font-semibold text-[#092A31]">{title}</h1>
       <p className="mt-2 text-base text-[#64748B]">{subtitle}</p>
 
-      <div className="mt-6 grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.6fr)]">
-        {children}
-        {context}
+      <div className="mt-6 grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+        <section className="app-card min-w-0 p-6">{children}</section>
+
+        <aside className="app-card h-fit p-6">
+          <h2 className="font-clash-display text-2xl font-semibold text-[#092A31]">Context</h2>
+
+          <p className="mt-5 font-semibold text-[#092A31]">
+            {interview.applicant?.full_name ?? "Unknown applicant"}
+          </p>
+          <div className="mt-3 flex flex-col gap-1 text-sm leading-relaxed text-[#475569]">
+            <span>{interview.job?.title ?? "—"}</span>
+            <span>{interview.kind}</span>
+            <span>{moment(interview.scheduled_at)}</span>
+            <span>
+              {interview.duration_minutes} minutes
+              {interview.timezone ? ` · ${interview.timezone}` : ""}
+            </span>
+            <span>{interview.location_type ?? "Location not set"}</span>
+          </div>
+
+          <hr className="my-5 border-[#EEF2F6]" />
+
+          <p className="text-sm text-[#64748B]">
+            Panel:{" "}
+            {interview.panel.length > 0
+              ? interview.panel.map((p) => p.name).join(", ")
+              : "nobody assigned"}
+          </p>
+        </aside>
       </div>
     </div>
   );
 }
 
-function Panel({
-  heading,
-  caption,
-  children,
-  backHref,
-  backLabel,
-}: {
-  heading: string;
-  caption: string;
-  children: React.ReactNode;
-  backHref: string;
-  backLabel: string;
-}) {
+function Problem({ message }: { message: string }) {
+  if (!message) return null;
   return (
-    <section className="app-card relative min-w-0 p-6">
-      <Link
-        href="/interviews"
-        aria-label="Close"
-        className="absolute top-6 right-6 text-[#64748B] transition-opacity hover:opacity-70"
-      >
-        <X className="size-5" aria-hidden />
-      </Link>
-
-      <h2 className="font-clash-display text-2xl font-semibold text-[#092A31]">{heading}</h2>
-      <p className="mt-1 text-sm text-[#64748B]">{caption}</p>
-
-      {children}
-
-      <hr className="my-5 border-[#EEF2F6]" />
-
-      <div className="flex items-center justify-between gap-3">
-        <Link
-          href="/interviews"
-          className="text-sm font-medium text-[#64748B] transition-opacity hover:opacity-80"
-        >
-          Close
-        </Link>
-        <Link
-          href={backHref}
-          className="inline-flex h-12 items-center rounded-xl bg-[#156374] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#0f4d5a]"
-        >
-          {backLabel}
-        </Link>
-      </div>
-    </section>
+    <p role="alert" className="mt-5 text-sm font-medium text-[#C0392B]">
+      {message}
+    </p>
   );
 }
 
-export function CancelInterview({ interview }: { interview: Interview }) {
-  const [reason, setReason] = useState("Panel availability changed");
-  const [message, setMessage] = useState(
-    `Hi ${interview.candidate.split(" ")[0]}, we're sorry that we need to cancel this interview due to a panel scheduling change. We'll contact you separately to arrange another conversation.`,
-  );
-  const [emailCandidate, setEmailCandidate] = useState(true);
-  const [notifyPanel, setNotifyPanel] = useState(true);
+/* ------------------------------------------------------------------ Cancel */
+
+export function CancelInterview({
+  interview,
+  onDone,
+}: {
+  interview: Interview;
+  onDone: () => void;
+}) {
+  const router = useRouter();
+  const { token } = useAuth();
+  const toast = useToast();
+
+  const already = interview.status === "cancelled";
+  const [reason, setReason] = useState(interview.cancel_reason ?? "");
+  const [notify, setNotify] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState("");
+
+  const submit = async () => {
+    if (!token) {
+      setProblem("Your session has expired. Sign in again.");
+      return;
+    }
+    if (!reason.trim()) {
+      setProblem("Give a reason so the record explains itself later.");
+      return;
+    }
+
+    setSaving(true);
+    setProblem("");
+
+    try {
+      await cancelInterview(token, interview.id, {
+        cancel_reason: reason.trim(),
+        notify_candidate: notify,
+      });
+      onDone();
+      toast.success(
+        "Interview cancelled",
+        `${interview.applicant?.full_name ?? "The candidate"} is no longer booked.`,
+      );
+      router.push("/interviews");
+    } catch (error) {
+      const message = errorMessage(error, "We could not cancel this interview.");
+      setProblem(message);
+      toast.error("Could not cancel interview", message);
+      setSaving(false);
+    }
+  };
 
   return (
     <Shell
+      interview={interview}
       title="Cancel interview"
-      subtitle={`${interview.candidate} · ${interview.role}`}
-      context={
-        <ContextCard
-          heading={`${interview.candidate} · ${interview.role}`}
-          lines={[
-            `${interview.kind} · 19 Oct 2026`,
-            `${interview.time} WAT · Google Meet`,
-            "Panel: Emem and Zainab Akinfenwa",
-            "Interview status: Cancelled",
-            "Application stage: Interview",
-          ]}
-        />
-      }
+      subtitle="Call off the conversation and say why."
     >
-      <Panel
-        heading="Interview cancelled"
-        caption="The calendar event and attendee notifications are updated."
-        backHref="/interviews"
-        backLabel="Back to interviews"
-      >
-        <div className="mt-5">
-          <Banner tone="amber" title="Only this interview has been cancelled">
-            {interview.candidate.split(" ")[0]}&apos;s application remains in Interview. The
-            candidate record and hiring feedback are retained.
-          </Banner>
+      {already ? (
+        <div className="rounded-xl bg-[#FDEFEF] p-4">
+          <p className="text-sm font-semibold text-[#092A31]">Already cancelled</p>
+          <p className="mt-0.5 text-sm text-[#475569]">
+            {interview.cancel_reason} · {moment(interview.cancelled_at)}
+          </p>
         </div>
-
-        <div className="mt-5">
+      ) : (
+        <>
           <label htmlFor="reason" className="mb-1.5 block text-sm text-[#092A31]">
-            Cancellation reason
+            Reason *
           </label>
           <input
             id="reason"
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            className="h-13 w-full rounded-xl bg-[#F7F9FA] px-4 text-sm text-[#092A31] outline-none focus:ring-1 focus:ring-[#156374]"
+            placeholder="Panel unavailable, candidate withdrew…"
+            className={CONTROL}
           />
-        </div>
 
-        <div className="mt-5">
-          <label htmlFor="message" className="mb-1.5 block text-sm text-[#092A31]">
-            Message to candidate
+          <label className="mt-5 flex cursor-pointer items-center gap-3 text-sm text-[#092A31]">
+            <input
+              type="checkbox"
+              checked={notify}
+              onChange={(event) => setNotify(event.target.checked)}
+              className="size-4.5 accent-[#156374]"
+            />
+            Let the candidate know
           </label>
-          <textarea
-            id="message"
-            rows={4}
-            value={message}
-            onChange={(event) => setMessage(event.target.value)}
-            className="w-full resize-y rounded-xl bg-[#F7F9FA] px-4 py-3 text-sm leading-relaxed text-[#092A31] outline-none focus:ring-1 focus:ring-[#156374]"
-          />
-        </div>
+          <p className="mt-2 text-xs text-[#94A3B8]">
+            The preference is recorded; sending is not wired up yet.
+          </p>
 
-        <div className="mt-5 flex flex-col gap-3.5">
-          <CheckRow
-            label="Send cancellation email to candidate"
-            checked={emailCandidate}
-            onChange={setEmailCandidate}
-          />
-          <CheckRow
-            label="Notify all panel members and remove calendar event"
-            checked={notifyPanel}
-            onChange={setNotifyPanel}
-          />
-        </div>
+          <Problem message={problem} />
 
-        <div className="mt-5">
-          <Banner tone="green" title="Cancellation confirmed">
-            Candidate and panel notified. Calendar invitation removed; no replacement interview
-            scheduled.
-          </Banner>
-        </div>
-
-        <p className="mt-5 text-sm text-[#64748B]">
-          Confirmed by Zainab Akinfenwa · 19 Oct 2026, 09:50 WAT
-        </p>
-      </Panel>
+          <div className="mt-7 flex flex-wrap items-center justify-end gap-3">
+            <Link
+              href={`/interviews/${interview.id}`}
+              className="inline-flex h-12 items-center rounded-xl bg-[#EEF2F3] px-6 text-sm font-semibold text-[#092A31] transition-colors hover:bg-[#e3e9ea]"
+            >
+              Keep it
+            </Link>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void submit()}
+              className="inline-flex h-12 items-center rounded-xl bg-[#C0392B] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#a53224] disabled:opacity-60"
+            >
+              {saving ? "Cancelling…" : "Cancel interview"}
+            </button>
+          </div>
+        </>
+      )}
     </Shell>
   );
 }
 
-export function RescheduleInterview({ interview }: { interview: Interview }) {
-  const [date, setDate] = useState("Tuesday, 20 Oct 2026");
-  const [time, setTime] = useState("11:00–11:45");
-  const [timezone, setTimezone] = useState("West Africa Time — Africa/Lagos (UTC+1)");
-  const [message, setMessage] = useState(
-    `Hi ${interview.candidate.split(" ")[0]}, your technical interview has moved to Tuesday, 20 October at 11:00 WAT. The duration and meeting link are unchanged. Thank you for your flexibility.`,
+/* -------------------------------------------------------------- Reschedule */
+
+export function RescheduleInterview({
+  interview,
+  onDone,
+}: {
+  interview: Interview;
+  onDone: () => void;
+}) {
+  const router = useRouter();
+  const { token } = useAuth();
+  const toast = useToast();
+
+  const current = interview.scheduled_at ? new Date(interview.scheduled_at) : null;
+  const pad = (n: number) => String(n).padStart(2, "0");
+
+  const [date, setDate] = useState(
+    current ? `${current.getFullYear()}-${pad(current.getMonth() + 1)}-${pad(current.getDate())}` : "",
   );
-  const [notify, setNotify] = useState(true);
+  const [time, setTime] = useState(
+    current ? `${pad(current.getHours())}:${pad(current.getMinutes())}` : "10:00",
+  );
+  const [duration, setDuration] = useState(String(interview.duration_minutes));
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState("");
+
+  const submit = async () => {
+    if (!token) {
+      setProblem("Your session has expired. Sign in again.");
+      return;
+    }
+    if (!date) {
+      setProblem("Pick a new date.");
+      return;
+    }
+
+    setSaving(true);
+    setProblem("");
+
+    try {
+      await updateInterview(token, interview.id, {
+        scheduled_at: `${date} ${time || "10:00"}:00`,
+        duration_minutes: Number(duration) || interview.duration_minutes,
+      });
+      onDone();
+      toast.success("Interview moved", "The candidate needs to confirm the new slot.");
+      router.push(`/interviews/${interview.id}`);
+    } catch (error) {
+      const byField = fieldErrors(error);
+      const message =
+        Object.keys(byField).length > 0
+          ? Object.entries(byField).map(([f, m]) => `${f}: ${m}`).join(" · ")
+          : errorMessage(error, "We could not move this interview.");
+      setProblem(message);
+      toast.error("Could not reschedule", message);
+      setSaving(false);
+    }
+  };
 
   return (
     <Shell
+      interview={interview}
       title="Reschedule interview"
-      subtitle={`${interview.candidate} · ${interview.role}`}
-      context={
-        <ContextCard
-          heading={`${interview.candidate} · ${interview.role}`}
-          lines={[
-            `${interview.kind} · ${interview.duration}`,
-            "Panel: Emem and Zainab Akinfenwa",
-            "Google Meet",
-            interview.meetingLink,
-            "Confirmed: 20 Oct, 11:00–11:45 WAT",
-          ]}
-        />
-      }
+      subtitle="Move it to a slot that works for everyone."
     >
-      <Panel
-        heading="Interview rescheduled"
-        caption="Your updated time and attendee notifications are saved."
-        backHref={`/interviews/${interview.id}`}
-        backLabel="Back to interview"
-      >
-        <p className="mt-5 text-sm text-[#64748B]">
-          Previous time: Monday, 19 Oct 2026 · {interview.time} WAT
+      <div className="rounded-xl bg-[#EEF3F4] p-4">
+        <p className="text-sm text-[#475569]">
+          Currently <span className="font-semibold text-[#092A31]">{moment(interview.scheduled_at)}</span>
         </p>
+      </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <div className="min-w-0">
-            <label htmlFor="new-date" className="mb-1.5 block text-sm text-[#092A31]">
-              New date
-            </label>
-            <input
-              id="new-date"
-              value={date}
-              onChange={(event) => setDate(event.target.value)}
-              className="h-13 w-full rounded-xl bg-[#F7F9FA] px-4 text-sm text-[#092A31] outline-none focus:ring-1 focus:ring-[#156374]"
-            />
-          </div>
-          <div className="min-w-0">
-            <label htmlFor="new-time" className="mb-1.5 block text-sm text-[#092A31]">
-              New time
-            </label>
-            <input
-              id="new-time"
-              value={time}
-              onChange={(event) => setTime(event.target.value)}
-              className="h-13 w-full rounded-xl bg-[#F7F9FA] px-4 text-sm text-[#092A31] outline-none focus:ring-1 focus:ring-[#156374]"
-            />
-          </div>
+      <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div>
+          <label htmlFor="new-date" className="mb-1.5 block text-sm text-[#092A31]">
+            New date *
+          </label>
+          <DateInput
+            id="new-date"
+            value={date}
+            onChange={setDate}
+            className="h-13 border-0 bg-[#F7F9FA]"
+          />
         </div>
-
-        <div className="mt-5">
-          <label htmlFor="timezone" className="mb-1.5 block text-sm text-[#092A31]">
-            Timezone
+        <div>
+          <label htmlFor="new-time" className="mb-1.5 block text-sm text-[#092A31]">
+            New start time *
           </label>
           <input
-            id="timezone"
-            value={timezone}
-            onChange={(event) => setTimezone(event.target.value)}
-            className="h-13 w-full rounded-xl bg-[#F7F9FA] px-4 text-sm text-[#092A31] outline-none focus:ring-1 focus:ring-[#156374]"
+            id="new-time"
+            type="time"
+            value={time}
+            onChange={(event) => setTime(event.target.value)}
+            className={CONTROL}
           />
         </div>
-
-        <div className="mt-5">
-          <label htmlFor="notify-message" className="mb-1.5 block text-sm text-[#092A31]">
-            Notification message
+        <div>
+          <label htmlFor="new-duration" className="mb-1.5 block text-sm text-[#092A31]">
+            Duration (minutes)
           </label>
-          <textarea
-            id="notify-message"
-            rows={4}
-            value={message}
-            onChange={(event) => setMessage(event.target.value)}
-            className="w-full resize-y rounded-xl bg-[#F7F9FA] px-4 py-3 text-sm leading-relaxed text-[#092A31] outline-none focus:ring-1 focus:ring-[#156374]"
+          <SelectDropdown
+            id="new-duration"
+            options={["15", "30", "45", "60", "90"]}
+            value={duration}
+            onChange={setDuration}
+            triggerClassName="h-13 border-0 bg-[#F7F9FA]"
           />
         </div>
+      </div>
 
-        <div className="mt-5">
-          <CheckRow
-            label="Updated invitations sent to candidate and panel"
-            checked={notify}
-            onChange={setNotify}
-          />
-        </div>
+      <p className="mt-4 text-xs text-[#94A3B8]">
+        Moving an interview sets it back to Awaiting reply, and the old slot is kept on the
+        record.
+      </p>
 
-        <div className="mt-5">
-          <Banner tone="green" title="New time confirmed">
-            20 Oct 2026 · 11:00–11:45 WAT. Previous calendar event replaced; all attendees
-            notified.
-          </Banner>
-        </div>
-      </Panel>
+      <Problem message={problem} />
+
+      <div className="mt-7 flex flex-wrap items-center justify-end gap-3">
+        <Link
+          href={`/interviews/${interview.id}`}
+          className="inline-flex h-12 items-center rounded-xl bg-[#EEF2F3] px-6 text-sm font-semibold text-[#092A31] transition-colors hover:bg-[#e3e9ea]"
+        >
+          Cancel
+        </Link>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void submit()}
+          className="inline-flex h-12 items-center rounded-xl bg-[#156374] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#0f4d5a] disabled:opacity-60"
+        >
+          {saving ? "Moving…" : "Move interview"}
+        </button>
+      </div>
     </Shell>
   );
 }
 
-export function InterviewScorecard({ interview }: { interview: Interview }) {
-  const [recommendation, setRecommendation] = useState("Strong hire");
-  const [summary, setSummary] = useState(
-    "Strong React foundation and excellent communication. Recommend advancing to the final team conversation. Probe accessibility testing experience and discuss ownership of a production feature.",
+/* --------------------------------------------------------------- Scorecard */
+
+export function InterviewScorecard({
+  interview,
+  onDone,
+}: {
+  interview: Interview;
+  onDone: () => void;
+}) {
+  const router = useRouter();
+  const { token } = useAuth();
+  const toast = useToast();
+
+  const [recommendation, setRecommendation] = useState(
+    interview.scorecard?.recommendation ?? RECOMMENDATIONS[0],
   );
+  const [summary, setSummary] = useState(interview.scorecard?.summary ?? "");
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState("");
+
+  const submit = async () => {
+    if (!token) {
+      setProblem("Your session has expired. Sign in again.");
+      return;
+    }
+    if (!summary.trim()) {
+      setProblem("Add a short summary of how the interview went.");
+      return;
+    }
+
+    setSaving(true);
+    setProblem("");
+
+    try {
+      await submitScorecard(token, interview.id, {
+        recommendation,
+        scorecard_summary: summary.trim(),
+      });
+      onDone();
+      toast.success("Scorecard submitted", "The interview is marked completed.");
+      router.push(`/interviews/${interview.id}`);
+    } catch (error) {
+      const byField = fieldErrors(error);
+      const message =
+        Object.keys(byField).length > 0
+          ? Object.entries(byField).map(([f, m]) => `${f}: ${m}`).join(" · ")
+          : errorMessage(error, "We could not save this scorecard.");
+      setProblem(message);
+      toast.error("Could not submit scorecard", message);
+      setSaving(false);
+    }
+  };
 
   return (
-    <div className="min-w-0 px-4 py-8 lg:px-8">
-      <Link
-        href="/interviews"
-        className="inline-flex items-center gap-2 text-sm text-[#475569] transition-opacity hover:opacity-80"
-      >
-        <ArrowLeft className="size-4" aria-hidden />
-        Back to interviews
-      </Link>
+    <Shell
+      interview={interview}
+      title="Interview scorecard"
+      subtitle="Record what the panel made of the conversation."
+    >
+      {interview.has_scorecard && (
+        <div className="mb-6 rounded-xl bg-[#ECFBF1] p-4">
+          <p className="text-sm font-semibold text-[#092A31]">Feedback already submitted</p>
+          <p className="mt-0.5 text-sm text-[#475569]">
+            {interview.scorecard?.submitted_by
+              ? `By ${interview.scorecard.submitted_by} · `
+              : ""}
+            {moment(interview.scorecard?.submitted_at ?? null)}. Saving again replaces it.
+          </p>
+        </div>
+      )}
 
-      <h1 className="mt-5 font-clash-display text-4xl font-semibold text-[#092A31]">
-        Interview scorecard
-      </h1>
-      <p className="mt-2 text-base text-[#64748B]">
-        {interview.candidate} · {interview.role} · {interview.kind} · 19 Oct 2026
+      <p className="mb-1.5 text-sm text-[#092A31]">Recommendation *</p>
+      <div className="flex flex-wrap gap-2">
+        {RECOMMENDATIONS.map((option) => (
+          <button
+            key={option}
+            type="button"
+            onClick={() => setRecommendation(option)}
+            aria-pressed={recommendation === option}
+            className={cn(
+              "inline-flex h-11 items-center rounded-xl px-4 text-sm font-medium transition-colors",
+              recommendation === option
+                ? "bg-[#156374] text-white"
+                : "bg-[#EEF3F4] text-[#0C3640] hover:bg-[#e3eaec]",
+            )}
+          >
+            {option}
+          </button>
+        ))}
+      </div>
+
+      <label htmlFor="summary" className="mt-6 mb-1.5 block text-sm text-[#092A31]">
+        Summary *
+      </label>
+      <textarea
+        id="summary"
+        rows={8}
+        value={summary}
+        onChange={(event) => setSummary(event.target.value)}
+        placeholder="What stood out, what to probe next, and why."
+        className="w-full resize-y rounded-xl bg-[#F7F9FA] px-4 py-3 text-sm leading-relaxed text-[#092A31] outline-none focus:ring-1 focus:ring-[#156374]"
+      />
+
+      <p className="mt-3 text-xs text-[#94A3B8]">
+        Submitting marks the interview completed.
       </p>
 
-      <div className="mt-6">
-        <Banner tone="green" title="Feedback submitted">
-          Your scorecard is visible to the hiring team. Submitted by Zainab Akinfenwa at 11:35
-          WAT.
-        </Banner>
-      </div>
+      <Problem message={problem} />
 
-      <div className="mt-6 grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.6fr)]">
-        <section className="app-card min-w-0 p-6">
-          <h2 className="font-clash-display text-2xl font-semibold text-[#092A31]">
-            Overall recommendation
-          </h2>
-
-          <div className="mt-5">
-            <SelectRow
-              id="recommendation"
-              label="Recommendation"
-              options={RECOMMENDATIONS}
-              value={recommendation}
-              onChange={setRecommendation}
-            />
-          </div>
-
-          <div className="mt-5">
-            <label htmlFor="summary" className="mb-1.5 block text-sm text-[#092A31]">
-              Summary &amp; next steps
-            </label>
-            <textarea
-              id="summary"
-              rows={4}
-              value={summary}
-              onChange={(event) => setSummary(event.target.value)}
-              className="w-full resize-y rounded-xl bg-[#F7F9FA] px-4 py-3 text-sm leading-relaxed text-[#092A31] outline-none focus:ring-1 focus:ring-[#156374]"
-            />
-          </div>
-
-          <p className="mt-5 text-sm text-[#64748B]">
-            Evidence-based assessment · No sensitive personal information included
-          </p>
-        </section>
-
-        <div className="flex min-w-0 flex-col gap-5">
-          <section className="app-card p-6">
-            <h2 className="font-clash-display text-2xl font-semibold text-[#092A31]">
-              Candidate &amp; interview
-            </h2>
-
-            <div className="mt-5 flex items-center gap-3">
-              <span
-                aria-hidden
-                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#E8EFF1] text-xs font-semibold text-[#156374]"
-              >
-                {interview.initials}
-              </span>
-              <div className="min-w-0">
-                <p className="truncate font-semibold text-[#092A31]">{interview.candidate}</p>
-                <p className="truncate text-sm text-[#64748B]">{interview.role}</p>
-              </div>
-            </div>
-
-            <p className="mt-5 text-sm leading-relaxed text-[#475569]">
-              19 Oct 2026 · {interview.time} WAT {interview.kind} · Video call · Panel: Emem,
-              Zainab Akinfenwa
-            </p>
-
-            <span className="mt-4 inline-flex h-7 items-center rounded-full bg-[#DCF5E4] px-3 text-xs font-medium text-[#1F7A4A]">
-              Submitted
-            </span>
-          </section>
-
-          <section className="app-card p-6">
-            <h2 className="font-clash-display text-2xl font-semibold text-[#092A31]">
-              Your evaluation
-            </h2>
-
-            <p className="mt-5 font-clash-display text-5xl font-semibold text-[#092A31]">
-              4.0 / 5
-            </p>
-
-            <span className="mt-4 inline-flex h-7 items-center rounded-full bg-[#DCF5E4] px-3 text-xs font-medium text-[#1F7A4A]">
-              {recommendation}
-            </span>
-
-            <p className="mt-5 text-sm leading-relaxed text-[#64748B]">
-              4 criteria evaluated. Emem&apos;s scorecard is still pending.
-            </p>
-          </section>
-        </div>
-      </div>
-
-      <hr className="mt-8 border-[#EEF2F6]" />
-
-      <div className="flex flex-wrap items-center justify-between gap-3 py-5">
-        <p className="text-sm text-[#64748B]">✓ All changes saved · 19 Oct 2026</p>
+      <div className="mt-7 flex flex-wrap items-center justify-end gap-3">
         <Link
           href={`/interviews/${interview.id}`}
-          className="inline-flex h-12 items-center rounded-xl bg-[#156374] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#0f4d5a]"
+          className="inline-flex h-12 items-center rounded-xl bg-[#EEF2F3] px-6 text-sm font-semibold text-[#092A31] transition-colors hover:bg-[#e3e9ea]"
         >
-          Back to interview
+          Cancel
         </Link>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void submit()}
+          className="inline-flex h-12 items-center rounded-xl bg-[#156374] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#0f4d5a] disabled:opacity-60"
+        >
+          {saving ? "Submitting…" : "Submit scorecard"}
+        </button>
       </div>
-    </div>
+    </Shell>
   );
 }

@@ -123,6 +123,10 @@ export type HrApplication = {
   industry_experience: string | null;
   edtech_familiarity: string | null;
   cover_letter: string | null;
+  /** Absent from an API older than the education migration. */
+  education?: { degree: string | null; school: string | null; year: string | null } | null;
+  /** `relevant_skills` split on commas. Absent on an older API. */
+  skills?: string[] | null;
   portfolio_link: string | null;
   uploads: { cv: Upload; video: Upload; portfolio_file: Upload };
   source: string;

@@ -1,21 +1,18 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { INTERVIEWS, findInterview } from "@/components/interviews/data";
+"use client";
+
+import { use } from "react";
+import { InterviewLoader } from "@/components/loaders";
 import { RescheduleInterview } from "@/components/interviews/interview-actions";
 
 type PageProps = { params: Promise<{ id: string }> };
 
-export const metadata: Metadata = { title: "Reschedule interview | Amdari Recruitment" };
+/** Reschedule interview */
+export default function Page({ params }: PageProps) {
+  const { id } = use(params);
 
-export function generateStaticParams() {
-  return INTERVIEWS.map((interview) => ({ id: interview.id }));
-}
-
-export default async function Page({ params }: PageProps) {
-  const { id } = await params;
-  const interview = findInterview(id);
-
-  if (!interview) notFound();
-
-  return <RescheduleInterview interview={interview} />;
+  return (
+    <InterviewLoader id={id}>
+      {(interview, reload) => <RescheduleInterview interview={interview} onDone={reload} />}
+    </InterviewLoader>
+  );
 }
