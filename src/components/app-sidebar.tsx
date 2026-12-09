@@ -7,7 +7,6 @@ import {
   CalendarDays,
   ExternalLink,
   LayoutGrid,
-  LineChart,
   User,
   Users,
 } from "lucide-react";
@@ -19,7 +18,6 @@ const NAV = [
   { label: "Open roles", href: "/open-roles", icon: BriefcaseBusiness },
   { label: "Applicants", href: "/applicants", icon: User },
   { label: "Interviews", href: "/interviews", icon: CalendarDays },
-  { label: "Reports", href: "/reports", icon: LineChart },
   { label: "Hiring team", href: "/hiring-team", icon: Users },
 ];
 
