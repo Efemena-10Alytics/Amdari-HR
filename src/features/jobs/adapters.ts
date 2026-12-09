@@ -52,6 +52,7 @@ const STAGE_LABEL: Record<ApplicationStage, Stage> = {
   screening: "Screening",
   interview: "Interview",
   offer_sent: "Offer sent",
+  hired: "Hired",
   not_proceeding: "Not proceeding",
 };
 

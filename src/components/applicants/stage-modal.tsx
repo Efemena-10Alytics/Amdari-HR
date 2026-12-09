@@ -16,6 +16,7 @@ const STAGE_VALUE: Record<Stage, ApplicationStage> = {
   Screening: "screening",
   Interview: "interview",
   "Offer sent": "offer_sent",
+  Hired: "hired",
   "Not proceeding": "not_proceeding",
 };
 

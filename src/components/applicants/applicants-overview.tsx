@@ -34,6 +34,7 @@ const TABS: { key: string; label: string; stage: ApplicationStage | null }[] = [
   { key: "screening", label: "Screening", stage: "screening" },
   { key: "interview", label: "Interview", stage: "interview" },
   { key: "offer", label: "Offer sent", stage: "offer_sent" },
+  { key: "hired", label: "Hired", stage: "hired" },
 ];
 
 /** The API's snake_case stage mapped onto the pill component's labels. */
@@ -42,6 +43,7 @@ const STAGE_LABEL: Record<ApplicationStage, Stage> = {
   screening: "Screening",
   interview: "Interview",
   offer_sent: "Offer sent",
+  hired: "Hired",
   not_proceeding: "Not proceeding",
 };
 
@@ -192,8 +194,10 @@ function ApplicantsContent() {
         return stats.screening;
       case "interview":
         return stats.interview;
-      default:
+      case "offer":
         return stats.offer_sent;
+      default:
+        return stats.hired;
     }
   };
 

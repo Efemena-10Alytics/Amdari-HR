@@ -1,6 +1,12 @@
 /** Placeholder applicants matching the Figma board, pending the applicants API. */
 
-export type Stage = "New" | "Screening" | "Interview" | "Offer sent" | "Not proceeding";
+export type Stage =
+  | "New"
+  | "Screening"
+  | "Interview"
+  | "Offer sent"
+  | "Hired"
+  | "Not proceeding";
 
 export type Applicant = {
   id: string;
@@ -35,6 +41,7 @@ export const APPLICANT_TABS = [
   { key: "screening", label: "Screening", count: 68 },
   { key: "interview", label: "Interview", count: 24 },
   { key: "offer", label: "Offer sent", count: 14 },
+  { key: "hired", label: "Hired", count: 0 },
 ] as const;
 
 /** The stage each tab filters by; the first tab filters nothing. */
@@ -44,6 +51,7 @@ export const TAB_STAGE: Record<string, Stage | null> = {
   screening: "Screening",
   interview: "Interview",
   offer: "Offer sent",
+  hired: "Hired",
 };
 
 export const ROLE_FILTERS = [
@@ -54,7 +62,14 @@ export const ROLE_FILTERS = [
   "Product Manager",
 ];
 
-export const STAGE_FILTERS = ["All stages", "New", "Screening", "Interview", "Offer sent"];
+export const STAGE_FILTERS = [
+  "All stages",
+  "New",
+  "Screening",
+  "Interview",
+  "Offer sent",
+  "Hired",
+];
 
 export const SOURCE_FILTERS = ["All sources", "Careers page", "Referral", "LinkedIn"];
 
@@ -283,7 +298,13 @@ export const PROFILE_TABS = ["Overview", "Resume", "Notes & activity", "Evaluati
 
 /* ---------------------------------------------- Stage, email and decision */
 
-export const STAGE_OPTIONS: Stage[] = ["New", "Screening", "Interview", "Offer sent"];
+export const STAGE_OPTIONS: Stage[] = [
+  "New",
+  "Screening",
+  "Interview",
+  "Offer sent",
+  "Hired",
+];
 
 export const STAGE_NOTE =
   "Portfolio reviewed. Invite Adaora to a screening conversation to discuss SQL experience and availability.";

@@ -7,6 +7,7 @@ export type ApplicationStage =
   | "screening"
   | "interview"
   | "offer_sent"
+  | "hired"
   | "not_proceeding";
 
 export type JobSection = {
@@ -147,6 +148,7 @@ export type ApplicationStats = {
   screening: number;
   interview: number;
   offer_sent: number;
+  hired: number;
   not_proceeding: number;
 };
 

@@ -11,6 +11,7 @@ const STAGE_STYLE: Record<Stage, string> = {
   Screening: "bg-[#DDEBF2] text-[#1B5674]",
   Interview: "bg-[#FFF2CC] text-[#8A6D1B]",
   "Offer sent": "bg-[#DCF5E4] text-[#1F7A4A]",
+  Hired: "bg-[#156374] text-white",
   "Not proceeding": "bg-[#FDECEC] text-[#C0392B]",
 };
 
