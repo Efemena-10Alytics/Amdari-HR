@@ -96,6 +96,27 @@ export type StaffListResponse = {
 
 export type Upload = { name: string | null; url: string | null } | null;
 
+/**
+ * Result of screening a CV against the role. The API does not produce this
+ * yet, so the card treats a missing `ats` as "not screened" rather than as
+ * a zero score, and every detail inside is optional too: a provider that
+ * returns only a number still renders.
+ */
+export type AtsScore = {
+  /** 0-100. */
+  score: number;
+  /** The provider's own verdict. Null means it gave none, so we judge by score. */
+  recommended?: boolean | null;
+  /** Shown in the warning, e.g. "CVMatchly". Omitted leaves generic wording. */
+  provider?: string | null;
+  matched_count?: number | null;
+  missing_count?: number | null;
+  experience_score?: number | null;
+  matched_keywords?: string[] | null;
+  missing_keywords?: string[] | null;
+  screened_at?: string | null;
+};
+
 export type HrApplication = {
   id: number;
   job?: {
@@ -138,6 +159,8 @@ export type HrApplication = {
   candidate_notified: boolean;
   decided_at: string | null;
   reviewed_by?: { id: number; name: string } | null;
+  /** Absent until CV screening is wired up on the API. */
+  ats?: AtsScore | null;
   applied_at: string | null;
   updated_at: string | null;
 };

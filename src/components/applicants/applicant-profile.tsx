@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Download, FileText, Film, Link2, Mail, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { HrApplication, Upload } from "@/features/jobs/types";
+import { AtsCard } from "./ats-card";
 import { PROFILE_TABS, type Applicant } from "./data";
 import { StageModal } from "./stage-modal";
 import { Avatar, StagePill } from "./ui";
@@ -376,6 +377,8 @@ export function ApplicantProfile({
         </div>
 
         <div className="flex min-w-0 flex-col gap-5">
+          <AtsCard applicant={applicant} application={application} onChanged={onChanged} />
+
           <section className="app-card p-6">
             <h2 className="font-clash-display text-2xl font-semibold text-[#092A31]">
               Contact details
@@ -460,7 +463,6 @@ export function ApplicantProfile({
             )}
           </section>
 
-          {!showEvaluation && <EvaluationCard application={application} />}
         </div>
       </div>
 

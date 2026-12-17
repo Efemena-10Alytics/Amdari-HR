@@ -82,4 +82,14 @@ export function toApplicant(application: HrApplication): Applicant {
   };
 }
 
-export { STAGE_LABEL };
+/** The UI shows labels; the API stores snake_case stages. */
+const STAGE_VALUE: Record<Stage, ApplicationStage> = {
+  New: "new",
+  Screening: "screening",
+  Interview: "interview",
+  "Offer sent": "offer_sent",
+  Hired: "hired",
+  "Not proceeding": "not_proceeding",
+};
+
+export { STAGE_LABEL, STAGE_VALUE };

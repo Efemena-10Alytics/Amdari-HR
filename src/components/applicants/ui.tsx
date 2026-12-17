@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
-import { Check, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SIGNED_IN, type Applicant, type Stage } from "./data";
 import { SelectDropdown } from "@/components/ui/select-dropdown";
+import { Dialog } from "@/components/ui/dialog";
+
+export { Dialog };
 
 const STAGE_STYLE: Record<Stage, string> = {
   New: "bg-[#E8EFF1] text-[#0C3640]",
@@ -192,55 +195,6 @@ export function CheckRow({
 }
 
 /** Scrim + panel shared by the export and stage dialogs. */
-export function Dialog({
-  open,
-  onClose,
-  label,
-  children,
-}: {
-  open: boolean;
-  onClose: () => void;
-  label: string;
-  children: ReactNode;
-}) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={label}
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#092A31]/45 p-4 py-10"
-    >
-      <button
-        type="button"
-        aria-label={`Close ${label}`}
-        onClick={onClose}
-        className="absolute inset-0 cursor-default"
-      />
-      <div className="relative w-full max-w-200 rounded-2xl bg-white p-8 shadow-2xl">
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className="absolute top-7 right-7 text-[#64748B] transition-opacity hover:opacity-70"
-        >
-          <X className="size-5" aria-hidden />
-        </button>
-        {children}
-      </div>
-    </div>
-  );
-}
 
 /** The right rail the email and decision screens share. */
 export function ContextCard({

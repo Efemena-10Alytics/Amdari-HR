@@ -5,20 +5,10 @@ import { ArrowRight } from "lucide-react";
 import { errorMessage } from "@/lib/api";
 import { useAuth } from "@/features/auth/auth-context";
 import { moveApplicationStage } from "@/features/jobs/hr-jobs-api";
-import type { ApplicationStage } from "@/features/jobs/types";
+import { STAGE_VALUE } from "@/features/jobs/adapters";
 import { STAGE_NOTE, STAGE_OPTIONS, type Applicant, type Stage } from "./data";
 import { Banner, Dialog, Field, SelectInput, StagePill, TextArea } from "./ui";
 import { useToast } from "@/components/ui/toast";
-
-/** The API stores snake_case stages; the UI shows their labels. */
-const STAGE_VALUE: Record<Stage, ApplicationStage> = {
-  New: "new",
-  Screening: "screening",
-  Interview: "interview",
-  "Offer sent": "offer_sent",
-  Hired: "hired",
-  "Not proceeding": "not_proceeding",
-};
 
 export function StageModal({
   applicant,

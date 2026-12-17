@@ -1,6 +1,10 @@
 /** Placeholder workspace roster matching the Figma board. */
 
-export type Permission = "Owner" | "Team Lead" | "Hiring manager" | "Interviewer";
+/**
+ * Roles can be created from the Hiring team page, so this is any string.
+ * `PERMISSION_LEVELS` holds the ones the workspace starts with.
+ */
+export type Permission = string;
 
 export type Member = {
   id: string;

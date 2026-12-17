@@ -1,5 +1,7 @@
 /** Placeholder applicants matching the Figma board, pending the applicants API. */
 
+import type { AtsScore } from "@/features/jobs/types";
+
 export type Stage =
   | "New"
   | "Screening"
@@ -363,3 +365,42 @@ export const EXPORT_COLUMNS = [
 ];
 
 export const EXPORT_FILE = "amdari_applicants_oct_2026.csv · 86 KB · Prepared 19 Oct, 09:44 WAT";
+
+/* ------------------------------------------------------------- CV screening */
+
+/**
+ * Stand-in for the CV screening result, copied from the Figma frame.
+ *
+ * Screening happens when the CV arrives, not after an interview: the model
+ * reads the resume and the application against the parameters set for the
+ * role and scores the match. Nothing does that yet, so the card renders this
+ * until the API returns an `ats` object, at which point the real figures take
+ * over with no change to the component.
+ *
+ * The counts deliberately match the design rather than the chip lists.
+ */
+export const ATS_PLACEHOLDER: AtsScore = {
+  score: 48,
+  provider: "CVMatchly",
+  matched_count: 4,
+  missing_count: 15,
+  experience_score: 9,
+  matched_keywords: [
+    "Figma",
+    "Mobile",
+    "UI/UX design",
+    "Wireframing",
+    "Prototyping",
+    "User flow",
+    "Mockup",
+  ],
+  missing_keywords: [
+    "Figma",
+    "Mobile",
+    "UI/UX design",
+    "Wireframing",
+    "Prototyping",
+    "User flow",
+    "Mockup",
+  ],
+};
