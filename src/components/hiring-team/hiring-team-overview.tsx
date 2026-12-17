@@ -17,13 +17,13 @@ import {
   type TeamMember,
   type TeamRole,
 } from "@/features/team/team-api";
-import { TEAM_STATS } from "./data";
 import { AddMemberModal, ManageRoleModal } from "./member-modals";
 import { ManageRolesModal } from "./role-modals";
-import { Avatar, Banner, SelectRow } from "./ui";
+import { Avatar, Pill, SelectRow } from "./ui";
 
 const ALL = "All roles";
 const UNASSIGNED = "Unassigned";
+const HIRING_MANAGER = "hiring manager";
 
 function Skeleton() {
   return (
@@ -64,6 +64,29 @@ export function HiringTeamOverview() {
 
   const roles: TeamRole[] = useMemo(() => data?.roles ?? [], [data]);
   const members: TeamMember[] = useMemo(() => data?.members ?? [], [data]);
+
+  // All four counted from the roster the table is already showing, so they
+  // move the moment a role is deleted or a member reassigned.
+  const stats = useMemo(() => {
+    const unassigned = members.filter((member) => member.unassigned).length;
+    const assigned = members.length - unassigned;
+    // Matched by name: a workspace that renames or deletes this role simply
+    // reads zero, which is honest.
+    const managers = members.filter(
+      (member) => member.role_name.toLowerCase() === HIRING_MANAGER,
+    ).length;
+
+    return [
+      { label: "Total", value: String(members.length), chip: "On the team" },
+      { label: "Assigned", value: String(assigned), chip: "Holds a role" },
+      {
+        label: "Unassigned",
+        value: String(unassigned),
+        chip: unassigned === 0 ? "Everyone has a role" : "Needs a role",
+      },
+      { label: "Hiring manager", value: String(managers), chip: "Own role pipelines" },
+    ].map((card) => ({ ...card, period: "Right now" }));
+  }, [members]);
 
   const visible = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -132,9 +155,8 @@ export function HiringTeamOverview() {
         </div>
       </div>
 
-      {/* Still the designed figures: the stats are not wired up yet. */}
       <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        {TEAM_STATS.map((stat) => (
+        {stats.map((stat) => (
           <MetricCard key={stat.label} {...stat} chipTone="tint" />
         ))}
       </div>
@@ -225,8 +247,8 @@ export function HiringTeamOverview() {
                           </div>
                         </div>
                       </td>
-                      <td className="py-4 text-sm text-[#475569]">
-                        {member.assigned_roles ?? "—"}
+                      <td className="py-4">
+                        <Pill>{member.role_name}</Pill>
                       </td>
                       <td className="py-4">
                         {member.is_owner ? (
@@ -305,13 +327,6 @@ export function HiringTeamOverview() {
         onConfirm={confirmRemove}
         onClose={() => setRemoving(null)}
       />
-
-      <div className="mt-5">
-        <Banner tone="tint" title="Access stays focused">
-          Interviewers only see assigned candidates and scorecards. Billing and workspace settings
-          are limited to owners and admins.
-        </Banner>
-      </div>
     </div>
   );
 }
