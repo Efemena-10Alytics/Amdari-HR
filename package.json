@@ -28,5 +28,11 @@
     "eslint-config-next": "16.1.4",
     "tailwindcss": "^4.1.18",
     "typescript": "^5"
+  },
+  "overrides": {
+    "@ckeditor/ckeditor5-react": {
+      "react": "$react",
+      "react-dom": "$react-dom"
+    }
   }
 }
